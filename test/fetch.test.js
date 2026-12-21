@@ -28,3 +28,17 @@ test("/report cooldown blocks a second call", async () => {
   const r = await worker.fetch(req("/report?token=secret"), { TRIGGER_TOKEN: "secret", READINGS });
   assert.equal(r.status, 429);
 });
+
+test("/history returns stored readings without a live call", async () => {
+  const READINGS = kv();
+  const now = Date.now();
+  await READINGS.put("history", JSON.stringify([{ t: now - 3 * 3600e3, b: 380 }, { t: now - 3600e3, b: 375.5 }]));
+  globalThis.fetch = () => { throw new Error("must not call Kıb-Tek"); };
+  const r = await worker.fetch(req("/history?token=secret&hours=2"), { TRIGGER_TOKEN: "secret", READINGS, ACCOUNT_NUMBER: "00381584", LOW_BALANCE_TL: "200" });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.readings.length, 1);
+  assert.equal(j.latest.balance, 375.5);
+  assert.equal(j.lowBalanceTl, 200);
+  assert.match(r.headers.get("cache-control"), /max-age=300/);
+});
