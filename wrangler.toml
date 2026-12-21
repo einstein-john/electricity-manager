@@ -6,7 +6,7 @@ compatibility_date = "2026-12-01"
 # so tokens never have to be committed to this repo.
 keep_vars = true
 
-# Every hour, on the hour (UTC)
+# Every hour, on the hour (UTC): records a reading; Telegram only every REPORT_EVERY_HOURS
 [triggers]
 crons = ["0 * * * *"]
 
@@ -28,6 +28,9 @@ ACCOUNT_NUMBER = "00381584"
 TIMEZONE = "Europe/Istanbul"   # Northern Cyprus local time
 # Extra alert when the balance falls below this (TL). Leave empty to use Kıb-Tek's own warning limit.
 LOW_BALANCE_TL = "200"
+# Telegram report every N hours (local 00/06/12/18 for 6). Readings are still taken hourly,
+# and a low-balance or error alert is sent straight away the first time it happens.
+REPORT_EVERY_HOURS = "6"
 # Minimum seconds between manual /report calls (protects you from Telegram spam).
 REPORT_COOLDOWN_SECONDS = "300"
 

@@ -77,3 +77,26 @@ test("10 wrong PINs block the IP until unblocked", async () => {
   await worker.fetch(req("/auth/unblock?ip=9.9.9.9&token=secret"), env);
   assert.equal((await attempt(true)).ok, true);
 });
+
+test("cron sends Telegram only every 6 hours, but low balance right away once", async () => {
+  const { isReportHour } = await import("../src/index.js");
+  const env0 = { TIMEZONE: "Europe/Istanbul", REPORT_EVERY_HOURS: "6" };
+  assert.equal(isReportHour(env0, new Date("2026-12-21T15:00:00Z")), true);  // 18:00 local
+  assert.equal(isReportHour(env0, new Date("2026-12-21T16:00:00Z")), false); // 19:00 local
+
+  const m = new Map();
+  const READINGS = { get: async (k, t) => { const v = m.get(k) ?? null; return t === "json" && v ? JSON.parse(v) : v; }, put: async (k, v) => m.set(k, v) };
+  let balance = 300, sent = 0;
+  globalThis.fetch = async (u) => {
+    if (String(u).includes("telegram")) { sent++; return new Response("{}"); }
+    return new Response(`<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"1","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"400","dPrepaidBalance":"${balance}"}}}}</script>`);
+  };
+  const env = { ...env0, READINGS, ACCOUNT_NUMBER: "1", LOW_BALANCE_TL: "200", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" };
+  const tick = async (iso) => { const p = []; await worker.scheduled({ scheduledTime: Date.parse(iso) }, env, { waitUntil: (x) => p.push(x) }); await Promise.all(p); };
+  await tick("2026-12-21T16:00:00Z"); assert.equal(sent, 0);   // 19:00, not due
+  await tick("2026-12-21T21:00:00Z"); assert.equal(sent, 1);   // 00:00, due
+  balance = 150;
+  await tick("2026-12-21T22:00:00Z"); assert.equal(sent, 2);   // first time low: alert now
+  await tick("2026-12-21T23:00:00Z"); assert.equal(sent, 2);   // still low: no repeat
+  assert.equal(JSON.parse(m.get("history")).length, 4);        // every hour still recorded
+});

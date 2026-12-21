@@ -112,7 +112,7 @@ function Now({ d, data, theme, onRefresh, loading }) {
         <div className="item">
           <span className="ic"><Telegram /></span>
           <div className="grow"><div className="t">{st.lastSent ? "Telegram sent" : "Nothing sent yet"}</div>
-            <div className="sub">{st.lastSent ? `${st.lastSent.low ? "Low balance notice" : "Hourly report"} · ${fmtWhen(st.lastSent.at, d.tz)}` : "Reports go out every hour"}</div></div>
+            <div className="sub">{st.lastSent ? `${st.lastSent.low ? "Low balance notice" : "Scheduled report"} · ${fmtWhen(st.lastSent.at, d.tz)}` : "Reports go out every 6 hours"}</div></div>
           {st.lastSent && <span className="accent"><Check /></span>}
         </div>
         <div className="item">
@@ -219,7 +219,7 @@ function Alerts({ d, data, theme, onSent, onLock }) {
           <div className="grow"><div className="t">Last alert</div><div className="sub">Low balance notice</div></div>
           <div className="right">{fmtWhen(st.lastLowAlertAt, d.tz)}</div></div>
         <div className="item"><span className="ic"><Clock /></span>
-          <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : "Hourly report"}</div></div>
+          <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : "Every 6 hours"}</div></div>
           <div className="right">{fmtWhen(st.lastSent?.at, d.tz)}</div></div>
         <button className="item" style={{ width: "100%", textAlign: "left" }} onClick={onLock}>
           <span className="ic"><LockIcon /></span>
