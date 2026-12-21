@@ -52,7 +52,7 @@ npm run deploy
   It only reads KV and never calls Kıb-Tek, so it's cheap; responses can be cached for 5 minutes.
 
 Without `TRIGGER_TOKEN` these URLs are switched off. Every request is rate limited to
-10 per minute per IP, `/report` can only be sent once every 5 minutes
+30 per minute per IP, `/report` can only be sent once every 5 minutes
 (`REPORT_COOLDOWN_SECONDS`), and manual calls don't change the hourly usage history.
 
 After that a report arrives every hour on the hour. Reports are silent Telegram

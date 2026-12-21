@@ -36,6 +36,9 @@ export default {
   // Endpoints are closed unless TRIGGER_TOKEN is set, and need ?token=<TRIGGER_TOKEN>.
   //   GET /status -> read the meter and return JSON (sends nothing)
   //   GET /report -> read the meter and send a report now
+  //   POST /auth/attempt {ip, ok}  -> dashboard PIN bookkeeping (10 wrong PINs blocks the IP)
+  //   GET /auth/blocked            -> list blocked IPs
+  //   GET /auth/unblock?ip=1.2.3.4 -> remove a block (or delete the "blocked:<ip>" key in KV)
   //   GET /history[?hours=168] -> stored hourly readings (up to 35 days) + status (no live call, cacheable)
   // Every request is rate limited per IP; /report also has a global cooldown so the
   // bot can't be used to spam you. Manual calls don't touch the hourly history.
@@ -48,9 +51,11 @@ export default {
       if (!success) return text("Too many requests", 429, { "retry-after": "60" });
     }
 
-    if (!["/report", "/status", "/history"].includes(url.pathname)) return text("Not found", 404);
+    if (!["/report", "/status", "/history"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
     if (!env.TRIGGER_TOKEN) return text("Disabled: set the TRIGGER_TOKEN secret to enable this endpoint", 403);
     if (!(await safeEqual(url.searchParams.get("token") || "", env.TRIGGER_TOKEN))) return text("Forbidden", 403);
+
+    if (url.pathname.startsWith("/auth/")) return auth(request, env, url);
 
     // Stored hourly readings only: one KV read, no call to Kıb-Tek.
     if (url.pathname === "/history") return history(env, url);
@@ -74,6 +79,54 @@ export default {
 };
 
 const LAST_MANUAL_KEY = "last-manual-report";
+const MAX_PIN_ATTEMPTS = 10;
+
+// Wrong-PIN tracking for the dashboard. The dashboard checks the PIN itself and reports the
+// result here with the visitor's IP; after MAX_PIN_ATTEMPTS failures the IP is blocked until
+// you remove it (GET /auth/unblock?ip=... or delete the "blocked:<ip>" key in the KV namespace).
+async function auth(request, env, url) {
+  if (!env.READINGS) return Response.json({ error: "KV not bound" }, { status: 500 });
+  const kv = env.READINGS;
+
+  if (url.pathname === "/auth/attempt" && request.method === "POST") {
+    const { ip, ok } = await request.json().catch(() => ({}));
+    if (!ip || typeof ok !== "boolean") return Response.json({ error: "ip and ok required" }, { status: 400 });
+    const blocked = await kv.get(`blocked:${ip}`, "json");
+    if (blocked) return Response.json({ ok: false, blocked: true, remaining: 0 });
+    if (ok) {
+      await kv.delete(`pinfail:${ip}`);
+      return Response.json({ ok: true, blocked: false, remaining: MAX_PIN_ATTEMPTS });
+    }
+    const fails = (Number(await kv.get(`pinfail:${ip}`)) || 0) + 1;
+    if (fails >= MAX_PIN_ATTEMPTS) {
+      await kv.put(`blocked:${ip}`, JSON.stringify({ at: new Date().toISOString(), attempts: fails }));
+      await kv.delete(`pinfail:${ip}`);
+      return Response.json({ ok: false, blocked: true, remaining: 0 });
+    }
+    await kv.put(`pinfail:${ip}`, String(fails));
+    return Response.json({ ok: false, blocked: false, remaining: MAX_PIN_ATTEMPTS - fails });
+  }
+
+  if (url.pathname === "/auth/check") {
+    const ip = url.searchParams.get("ip");
+    return Response.json({ blocked: Boolean(ip && (await kv.get(`blocked:${ip}`))) });
+  }
+
+  if (url.pathname === "/auth/blocked") {
+    const list = await kv.list({ prefix: "blocked:" });
+    const items = await Promise.all(list.keys.map(async (k) => ({ ip: k.name.slice(8), ...((await kv.get(k.name, "json")) || {}) })));
+    return Response.json({ blocked: items });
+  }
+
+  if (url.pathname === "/auth/unblock") {
+    const ip = url.searchParams.get("ip");
+    if (!ip) return Response.json({ error: "?ip= required" }, { status: 400 });
+    await Promise.all([kv.delete(`blocked:${ip}`), kv.delete(`pinfail:${ip}`)]);
+    return Response.json({ unblocked: ip });
+  }
+
+  return text("Not found", 404);
+}
 
 // Small status record for the dashboard: last run, last message sent, last low-balance alert.
 async function saveStatus(env, { ok, error, sent, low, manual = false }) {

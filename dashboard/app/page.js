@@ -11,11 +11,14 @@ export default function Page() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [dark, setDark] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const r = await fetch("/api/data", { cache: "no-store" });
+      if (r.status === 401) { setLocked(true); setData(null); return; }
+      setLocked(false);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       setData(j); setError(null);
@@ -41,6 +44,10 @@ export default function Page() {
   const d = useMemo(() => (data ? derive(data) : null), [data]);
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
 
+  if (locked) return <PinScreen onUnlock={load} />;
+
+  const lock = async () => { await fetch("/api/logout", { method: "POST" }); setLocked(true); setData(null); };
+
   return (
     <>
       <main className="app">
@@ -48,7 +55,7 @@ export default function Page() {
         {!d && !error && <p className="updated">Loading…</p>}
         {d && tab === "now" && <Now d={d} data={data} theme={theme} onRefresh={load} loading={loading} />}
         {d && tab === "history" && <History d={d} theme={theme} />}
-        {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onSent={load} />}
+        {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onSent={load} onLock={lock} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label="Now" icon={<Bolt />} />
@@ -175,7 +182,7 @@ function History({ d, theme }) {
   );
 }
 
-function Alerts({ d, data, theme, onSent }) {
+function Alerts({ d, data, theme, onSent, onLock }) {
   const [state, setState] = useState({ busy: false, msg: null, err: false });
   const st = data.status || {};
   const send = async () => {
@@ -214,8 +221,71 @@ function Alerts({ d, data, theme, onSent }) {
         <div className="item"><span className="ic"><Clock /></span>
           <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : "Hourly report"}</div></div>
           <div className="right">{fmtWhen(st.lastSent?.at, d.tz)}</div></div>
+        <button className="item" style={{ width: "100%", textAlign: "left" }} onClick={onLock}>
+          <span className="ic"><LockIcon /></span>
+          <div className="grow"><div className="t">Lock dashboard</div><div className="sub">Ask for the PIN again on this device</div></div>
+        </button>
       </div>
     </>
+  );
+}
+
+// In-app PIN keypad. The PIN is checked on the server; 10 wrong tries block this IP.
+function PinScreen({ onUnlock }) {
+  const [pin, setPin] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [shake, setShake] = useState(false);
+
+  const submit = useCallback(async (value) => {
+    if (!value || busy || blocked) return;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: value }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { setMsg(null); onUnlock(); return; }
+      setPin(""); setShake(true); setTimeout(() => setShake(false), 400);
+      if (r.status === 403) { setBlocked(true); setMsg("Too many wrong tries. This device is blocked."); }
+      else if (r.status === 401) setMsg(`Wrong PIN · ${j.remaining} ${j.remaining === 1 ? "try" : "tries"} left`);
+      else setMsg(j.error || "Something went wrong");
+    } finally { setBusy(false); }
+  }, [busy, blocked, onUnlock]);
+
+  const press = useCallback((k) => {
+    if (blocked || busy) return;
+    if (k === "del") return setPin((p) => p.slice(0, -1));
+    if (k === "ok") return submit(pin);
+    setPin((p) => (p.length < 12 ? p + k : p));
+  }, [blocked, busy, pin, submit]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (/^[0-9]$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") press("del");
+      else if (e.key === "Enter") press("ok");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [press]);
+
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"];
+  return (
+    <main className="app pin">
+      <div className="pin-logo"><Bolt size={34} /></div>
+      <h1 className="pin-title">{blocked ? "Blocked" : "Enter PIN"}</h1>
+      <div className={`pin-dots ${shake ? "shake" : ""}`} aria-label={`${pin.length} digits entered`}>
+        {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => <span key={i} className={i < pin.length ? "on" : ""} />)}
+      </div>
+      <p className={`pin-msg ${msg ? "err" : ""}`}>{msg || "VoltWise is locked"}</p>
+      <div className="keypad">
+        {keys.map((k) => (
+          <button key={k} className={`key ${k === "ok" ? "key-ok" : ""} ${k === "del" ? "key-fn" : ""}`} onClick={() => press(k)} disabled={blocked || (k === "ok" && (!pin || busy))} aria-label={k === "del" ? "Delete" : k === "ok" ? "Unlock" : k}>
+            {k === "del" ? <Backspace /> : k === "ok" ? (busy ? "…" : <Arrow />) : k}
+          </button>
+        ))}
+      </div>
+    </main>
   );
 }
 
@@ -273,7 +343,7 @@ function ThemeBtn({ dark, onClick }) {
 
 // Icons (inline SVG, no icon library)
 const S = (p) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p} />;
-const Bolt = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>;
+const Bolt = ({ size = 26 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>;
 const Bars = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="10" width="4" height="10" rx="1.5" /><rect x="10" y="5" width="4" height="15" rx="1.5" /><rect x="16" y="8" width="4" height="12" rx="1.5" /></svg>;
 const Bell = () => <S width="26" height="26"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></S>;
 const BellFill = () => <svg width="56" height="56" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.7A6 6 0 0 1 18 10c0 5 2.5 7 2.5 7H3.5S6 15 6 10a6 6 0 0 1 4.5-5.8v-.7A1.5 1.5 0 0 1 12 2Zm-2.2 17h4.4a2.2 2.2 0 0 1-4.4 0Z" /></svg>;
@@ -286,4 +356,7 @@ const CircleCheck = () => <S width="26" height="26"><circle cx="12" cy="12" r="1
 const Warn = () => <S width="26" height="26"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></S>;
 const Plus = () => <S width="26" height="26" strokeWidth="2.5"><path d="M12 5v14M5 12h14" /></S>;
 const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="M12 13V7" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="14" r="2" fill="var(--bg)" /></svg>;
+const LockIcon = () => <S width="26" height="26"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></S>;
+const Backspace = () => <S width="28" height="28"><path d="M21 5H8l-6 7 6 7h13a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" /><path d="m12 9 6 6M18 9l-6 6" /></S>;
+const Arrow = () => <S width="28" height="28" strokeWidth="2.5"><path d="M5 12h14M13 6l6 6-6 6" /></S>;
 const Clock = () => <S width="26" height="26"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
