@@ -56,3 +56,24 @@ test("/report records status that /history returns", async () => {
   assert.equal(h.channels.telegram, true);
   assert.equal(h.readings.length, 0); // manual calls don't add readings
 });
+
+test("10 wrong PINs block the IP until unblocked", async () => {
+  const m = new Map();
+  const READINGS = {
+    get: async (k, t) => { const v = m.get(k) ?? null; return t === "json" && v ? JSON.parse(v) : v; },
+    put: async (k, v) => m.set(k, v), delete: async (k) => m.delete(k),
+    list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }),
+  };
+  const env = { TRIGGER_TOKEN: "secret", READINGS };
+  const attempt = async (ok, ip = "9.9.9.9") => (await worker.fetch(new Request("https://w.dev/auth/attempt?token=secret", { method: "POST", body: JSON.stringify({ ip, ok }) }), env)).json();
+  let r;
+  for (let i = 1; i <= 9; i++) { r = await attempt(false); assert.equal(r.remaining, 10 - i); }
+  r = await attempt(false);
+  assert.equal(r.blocked, true);
+  assert.equal((await attempt(true)).ok, false); // right PIN still refused while blocked
+  assert.equal((await attempt(true, "8.8.8.8")).ok, true); // other IPs unaffected
+  const list = await (await worker.fetch(req("/auth/blocked?token=secret"), env)).json();
+  assert.deepEqual(list.blocked.map((b) => b.ip), ["9.9.9.9"]);
+  await worker.fetch(req("/auth/unblock?ip=9.9.9.9&token=secret"), env);
+  assert.equal((await attempt(true)).ok, true);
+});

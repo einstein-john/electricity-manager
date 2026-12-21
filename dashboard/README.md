@@ -6,7 +6,20 @@ breakdown, top-ups) and **Alerts** (send a Telegram report now, limit, last aler
 
 It never scrapes Kıb-Tek itself. It reads the Worker's stored hourly readings (`/history`),
 cached for 5 minutes, so it adds almost nothing to Worker usage. The Worker token stays on
-the server; the browser only talks to this app's `/api/*` routes, behind a password.
+the server; the browser only talks to this app's `/api/*` routes.
+
+## PIN lock
+
+The app opens on a PIN keypad (no browser password prompt). The PIN is checked on the server,
+and a signed, HttpOnly session cookie keeps you unlocked for 30 days ("Lock dashboard" on the
+Alerts tab signs you out; changing the PIN signs everyone out).
+
+Every wrong PIN is counted per IP in the Worker's KV. **After 10 wrong tries that IP is blocked**
+(even the right PIN is refused) until you remove it:
+
+- `https://power.damtowise.xyz/auth/blocked?token=<TRIGGER_TOKEN>`: list blocked IPs
+- `https://power.damtowise.xyz/auth/unblock?ip=<IP>&token=<TRIGGER_TOKEN>`: unblock one
+- or Cloudflare dashboard → Storage → KV → `electricity-monitor-READINGS` → delete the `blocked:<IP>` key
 
 ## Deploy on Vercel
 
@@ -14,7 +27,7 @@ the server; the browser only talks to this app's `/api/*` routes, behind a passw
 2. Environment variables (see `.env.example`):
    - `WORKER_URL` = `https://power.damtowise.xyz`
    - `TRIGGER_TOKEN` = same value as the Worker's `TRIGGER_TOKEN` secret
-   - `DASHBOARD_PASSWORD` = password for the browser login prompt (any username)
+   - `DASHBOARD_PIN` = the PIN for the keypad
    - `TIMEZONE` = `Europe/Istanbul`
 3. Deploy.
 
