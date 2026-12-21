@@ -45,8 +45,8 @@ npm run deploy
 
 ## 3. Try it
 
-- `https://electricity-monitor.<you>.workers.dev/status?token=<TRIGGER_TOKEN>`: reads the meter, returns JSON, sends nothing.
-- `https://electricity-monitor.<you>.workers.dev/report?token=<TRIGGER_TOKEN>`: reads the meter and sends a report now.
+- `https://electricity-manager.<you>.workers.dev/status?token=<TRIGGER_TOKEN>`: reads the meter, returns JSON, sends nothing.
+- `https://electricity-manager.<you>.workers.dev/report?token=<TRIGGER_TOKEN>`: reads the meter and sends a report now.
 
 Without `TRIGGER_TOKEN` both URLs are switched off. Every request is rate limited to
 10 per minute per IP, `/report` can only be sent once every 5 minutes
