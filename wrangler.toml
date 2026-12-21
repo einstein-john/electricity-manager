@@ -13,13 +13,21 @@ crons = ["0 * * * *"]
 binding = "READINGS"
 id = "28ae2c01220a4220a4686b4170072d69"
 
+# Per-IP rate limit for the HTTP endpoints: 10 requests per 60 s.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
 [vars]
 ACCOUNT_NUMBER = "00381584"
 TIMEZONE = "Europe/Istanbul"   # Northern Cyprus local time
 # Extra alert when the balance falls below this (TL). Leave empty to use Kıb-Tek's own warning limit.
 LOW_BALANCE_TL = "200"
+# Minimum seconds between manual /report calls (protects you from Telegram spam).
+REPORT_COOLDOWN_SECONDS = "300"
 
 # Secrets (set with `npx wrangler secret put NAME`, never put them here):
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID       -> Telegram reports (recommended)
 #   RESEND_API_KEY, REPORT_EMAIL_TO, REPORT_EMAIL_FROM -> optional email reports
-#   TRIGGER_TOKEN                               -> optional, protects the /report URL
+#   TRIGGER_TOKEN                               -> enables /status and /report (they are off without it)

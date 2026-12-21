@@ -38,7 +38,7 @@ npx wrangler login
 # (KV namespace already created and set in wrangler.toml)
 npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_CHAT_ID
-npx wrangler secret put TRIGGER_TOKEN         # any long random string; protects the URLs below
+npx wrangler secret put TRIGGER_TOKEN         # any long random string; turns on the URLs below
 
 npm run deploy
 ```
@@ -47,6 +47,10 @@ npm run deploy
 
 - `https://electricity-monitor.<you>.workers.dev/status?token=<TRIGGER_TOKEN>`: reads the meter, returns JSON, sends nothing.
 - `https://electricity-monitor.<you>.workers.dev/report?token=<TRIGGER_TOKEN>`: reads the meter and sends a report now.
+
+Without `TRIGGER_TOKEN` both URLs are switched off. Every request is rate limited to
+10 per minute per IP, `/report` can only be sent once every 5 minutes
+(`REPORT_COOLDOWN_SECONDS`), and manual calls don't change the hourly usage history.
 
 After that a report arrives every hour on the hour. Reports are silent Telegram
 notifications unless the balance is low, so they don't buzz you all day.
@@ -57,7 +61,8 @@ notifications unless the balance is low, so they don't buzz you all day.
 |---|---|---|
 | `ACCOUNT_NUMBER` | `00381584` | Kıb-Tek account number (without the `*`) |
 | `TIMEZONE` | `Europe/Istanbul` | Time zone used in reports |
-| `LOW_BALANCE_TL` | empty | Alert threshold; empty uses Kıb-Tek's own warning limit |
+| `LOW_BALANCE_TL` | `200` | Alert threshold; empty uses Kıb-Tek's own warning limit |
+| `REPORT_COOLDOWN_SECONDS` | `300` | Minimum gap between manual `/report` calls |
 
 To change how often it runs, edit `crons` in `wrangler.toml` (e.g. `"0 */3 * * *"` for every 3 hours).
 
