@@ -2,6 +2,10 @@ name = "electricity-manager"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Keep variables added in the Cloudflare dashboard (e.g. TRIGGER_TOKEN) when deploying,
+# so tokens never have to be committed to this repo.
+keep_vars = true
+
 # Every hour, on the hour (UTC)
 [triggers]
 crons = ["0 * * * *"]
