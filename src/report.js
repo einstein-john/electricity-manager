@@ -1,0 +1,78 @@
+import { round2 } from "./kibtek.js";
+
+const KEEP_HOURS = 24 * 8; // a week of hourly readings plus margin
+
+// Adds a reading to the history and works out usage, top-ups and an estimate of time left.
+export function analyse(history, reading, now = Date.now()) {
+  const readings = [...history, { t: now, b: reading.balance }]
+    .filter((r) => now - r.t <= KEEP_HOURS * 3600e3)
+    .sort((a, b) => a.t - b.t);
+
+  const prev = readings.length > 1 ? readings[readings.length - 2] : null;
+  let lastHourUsed = null;
+  let topUp = null;
+  if (prev) {
+    const diff = round2(prev.b - reading.balance);
+    if (diff >= 0) lastHourUsed = diff;
+    else topUp = round2(-diff);
+  }
+
+  const used24h = usageSince(readings, now - 24 * 3600e3);
+  const used7d = usageSince(readings, now - 7 * 24 * 3600e3);
+
+  // Average hourly burn over the last 24 h (falls back to whatever history we have).
+  let hoursLeft = null;
+  if (used24h.hours >= 1 && used24h.used > 0) {
+    const perHour = used24h.used / used24h.hours;
+    hoursLeft = reading.balance / perHour;
+  }
+
+  return { readings, lastHourUsed, topUp, used24h, used7d, hoursLeft };
+}
+
+// Sums balance drops between consecutive readings since `from`, ignoring top-ups.
+function usageSince(readings, from) {
+  const window = readings.filter((r) => r.t >= from);
+  let used = 0;
+  for (let i = 1; i < window.length; i++) {
+    const d = window[i - 1].b - window[i].b;
+    if (d > 0) used += d;
+  }
+  const hours = window.length > 1 ? (window[window.length - 1].t - window[0].t) / 3600e3 : 0;
+  return { used: round2(used), hours: round2(hours) };
+}
+
+export function buildReport(reading, a, env, now = new Date()) {
+  const tz = env.TIMEZONE || "Europe/Istanbul";
+  const when = new Intl.DateTimeFormat("en-GB", {
+    timeZone: tz, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
+  }).format(now);
+  const tl = (n) => `${n.toFixed(2)} TL`;
+  const threshold = env.LOW_BALANCE_TL ? parseFloat(env.LOW_BALANCE_TL) : reading.warningLimit;
+  const low = reading.balance <= threshold;
+
+  const lines = [];
+  lines.push(`${low ? "⚠️" : "⚡"} Electricity report, ${when}`);
+  lines.push(`Account ${reading.accountNumber} (${reading.active ? "active" : "NOT ACTIVE"})`);
+  lines.push("");
+  lines.push(`Balance: ${tl(reading.balance)}`);
+  if (a.topUp) lines.push(`Top-up detected: +${tl(a.topUp)}`);
+  if (a.lastHourUsed !== null) lines.push(`Used in the last hour: ${tl(a.lastHourUsed)}`);
+  if (a.used24h.hours >= 1) lines.push(`Used in the last ${fmtHours(a.used24h.hours)}: ${tl(a.used24h.used)}`);
+  if (a.used7d.hours >= 30) lines.push(`Used in the last ${fmtHours(a.used7d.hours)}: ${tl(a.used7d.used)}`);
+  if (a.hoursLeft !== null) lines.push(`At this rate it lasts about ${fmtHours(a.hoursLeft)}`);
+  if (a.lastHourUsed === null && !a.topUp) lines.push("First reading saved; usage shows from the next report.");
+  lines.push("");
+  lines.push(low
+    ? `Balance is at or below your warning limit of ${tl(threshold)}. Time to top up.`
+    : `Warning limit: ${tl(threshold)}`);
+
+  return { text: lines.join("\n"), low, subject: `${low ? "⚠️ Low balance: " : "⚡ "}${tl(reading.balance)} on electricity` };
+}
+
+function fmtHours(h) {
+  if (h < 48) return `${Math.round(h)} h`;
+  const d = Math.floor(h / 24);
+  const r = Math.round(h - d * 24);
+  return r ? `${d} days ${r} h` : `${d} days`;
+}

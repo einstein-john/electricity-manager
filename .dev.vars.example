@@ -1,0 +1,6 @@
+TELEGRAM_BOT_TOKEN=123456:ABC...
+TELEGRAM_CHAT_ID=123456789
+# RESEND_API_KEY=re_...
+# REPORT_EMAIL_TO=you@example.com
+# REPORT_EMAIL_FROM=Electricity Monitor <monitor@yourdomain.com>
+# TRIGGER_TOKEN=some-long-random-string
