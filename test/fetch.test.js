@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-const kv = () => { const m = new Map(); return { get: async (k) => m.get(k) ?? null, put: async (k, v) => m.set(k, v) }; };
+const kv = () => { const m = new Map(); return { get: async (k, type) => { const v = m.get(k) ?? null; return type === "json" && v !== null ? JSON.parse(v) : v; }, put: async (k, v) => m.set(k, v) }; };
 const req = (path, ip = "1.2.3.4") => new Request(`https://w.dev${path}`, { headers: { "cf-connecting-ip": ip } });
 
 test("endpoints are closed without TRIGGER_TOKEN", async () => {
