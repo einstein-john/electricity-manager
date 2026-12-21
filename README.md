@@ -1,0 +1,77 @@
+# Electricity monitor (Kıb-Tek prepaid, Cloudflare Worker)
+
+A small Cloudflare Worker that checks your Kıb-Tek prepaid electricity account every hour
+and sends you a report: current balance, how much you used in the last hour and day,
+top-ups, roughly how long the balance will last, and a warning when you reach your limit.
+
+It reads the same public page as https://online.kibtek.com → "Ön Ödemeli İşlemler"
+(enter account number → balance). No login is needed. Account: **00381584**.
+
+Example report:
+
+```
+⚡ Electricity report, Mon 21 Dec, 15:00
+Account 00381584 (active)
+
+Balance: 371.02 TL
+Used in the last hour: 1.84 TL
+Used in the last 24 h: 38.10 TL
+At this rate it lasts about 9 days 18 h
+
+Warning limit: 400.00 TL
+```
+
+## 1. Create a Telegram bot (2 minutes)
+
+1. In Telegram, message **@BotFather**, send `/newbot`, follow the prompts. Copy the **bot token**.
+2. Open your new bot and press **Start** (send it any message).
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy `"chat":{"id": ...}`. That is your **chat id**.
+
+(Prefer email? Use [Resend](https://resend.com): set `RESEND_API_KEY`, `REPORT_EMAIL_TO`, `REPORT_EMAIL_FROM`. You can use both.)
+
+## 2. Deploy
+
+```bash
+npm install
+npx wrangler login
+
+# (KV namespace already created and set in wrangler.toml)
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_CHAT_ID
+npx wrangler secret put TRIGGER_TOKEN         # any long random string; protects the URLs below
+
+npm run deploy
+```
+
+## 3. Try it
+
+- `https://electricity-monitor.<you>.workers.dev/status?token=<TRIGGER_TOKEN>`: reads the meter, returns JSON, sends nothing.
+- `https://electricity-monitor.<you>.workers.dev/report?token=<TRIGGER_TOKEN>`: reads the meter and sends a report now.
+
+After that a report arrives every hour on the hour. Reports are silent Telegram
+notifications unless the balance is low, so they don't buzz you all day.
+
+## Settings (`wrangler.toml` → `[vars]`)
+
+| Var | Default | Meaning |
+|---|---|---|
+| `ACCOUNT_NUMBER` | `00381584` | Kıb-Tek account number (without the `*`) |
+| `TIMEZONE` | `Europe/Istanbul` | Time zone used in reports |
+| `LOW_BALANCE_TL` | empty | Alert threshold; empty uses Kıb-Tek's own warning limit |
+
+To change how often it runs, edit `crons` in `wrangler.toml` (e.g. `"0 */3 * * *"` for every 3 hours).
+
+## Local development
+
+```bash
+cp .dev.vars.example .dev.vars   # fill in your values
+npm run dev                      # then open http://localhost:8787/__scheduled to fire the cron
+npm test
+```
+
+## Notes
+
+- Kıb-Tek has no official API. If they redesign the site the Worker will send you an
+  "❌ could not read account" message instead of a report; the parser is in `src/kibtek.js`.
+- Usage is worked out from balance drops between hourly readings (stored in KV, about a week).
+  Everything fits comfortably in Cloudflare's free plan.

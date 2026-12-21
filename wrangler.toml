@@ -1,0 +1,25 @@
+name = "electricity-monitor"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Every hour, on the hour (UTC)
+[triggers]
+crons = ["0 * * * *"]
+
+# Stores the last reading so each report can show usage since the previous hour.
+# Already created in your Cloudflare account (electricity-monitor-READINGS).
+
+[[kv_namespaces]]
+binding = "READINGS"
+id = "28ae2c01220a4220a4686b4170072d69"
+
+[vars]
+ACCOUNT_NUMBER = "00381584"
+TIMEZONE = "Europe/Istanbul"   # Northern Cyprus local time
+# Extra alert when the balance falls below this (TL). Leave empty to use Kıb-Tek's own warning limit.
+LOW_BALANCE_TL = ""
+
+# Secrets (set with `npx wrangler secret put NAME`, never put them here):
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID       -> Telegram reports (recommended)
+#   RESEND_API_KEY, REPORT_EMAIL_TO, REPORT_EMAIL_FROM -> optional email reports
+#   TRIGGER_TOKEN                               -> optional, protects the /report URL
