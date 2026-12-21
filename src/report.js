@@ -17,6 +17,7 @@ export function analyse(history, reading, now = Date.now()) {
     else topUp = round2(-diff);
   }
 
+  const used6h = usageSince(readings, now - 6 * 3600e3);
   const used24h = usageSince(readings, now - 24 * 3600e3);
   const used7d = usageSince(readings, now - 7 * 24 * 3600e3);
 
@@ -27,7 +28,7 @@ export function analyse(history, reading, now = Date.now()) {
     hoursLeft = reading.balance / perHour;
   }
 
-  return { readings, lastHourUsed, topUp, used24h, used7d, hoursLeft };
+  return { readings, lastHourUsed, topUp, used6h, used24h, used7d, hoursLeft };
 }
 
 // Sums balance drops between consecutive readings since `from`, ignoring top-ups.
@@ -58,6 +59,7 @@ export function buildReport(reading, a, env, now = new Date()) {
   lines.push(`Balance: ${tl(reading.balance)}`);
   if (a.topUp) lines.push(`Top-up detected: +${tl(a.topUp)}`);
   if (a.lastHourUsed !== null) lines.push(`Used in the last hour: ${tl(a.lastHourUsed)}`);
+  if (a.used6h && a.used6h.hours >= 2) lines.push(`Used in the last ${fmtHours(a.used6h.hours)}: ${tl(a.used6h.used)}`);
   if (a.used24h.hours >= 1) lines.push(`Used in the last ${fmtHours(a.used24h.hours)}: ${tl(a.used24h.used)}`);
   if (a.used7d.hours >= 30) lines.push(`Used in the last ${fmtHours(a.used7d.hours)}: ${tl(a.used7d.used)}`);
   if (a.hoursLeft !== null) lines.push(`At this rate it lasts about ${fmtHours(a.hoursLeft)}`);

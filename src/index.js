@@ -5,13 +5,19 @@ import { notify } from "./notify.js";
 const HISTORY_KEY = "history";
 const STATUS_KEY = "status";
 
-async function run(env, { send = true, save = true } = {}) {
+// send: true (always), false (never) or "auto" (cron: every REPORT_EVERY_HOURS hours, plus
+// right away the first time the balance drops to the limit or the meter can't be read).
+async function run(env, { send = true, save = true, now = new Date() } = {}) {
+  const prevStatus = send === "auto" && env.READINGS ? (await env.READINGS.get(STATUS_KEY, "json")) || {} : {};
+  const due = send === "auto" ? isReportHour(env, now) : send;
+
   let reading;
   try {
     reading = await fetchAccount(env.ACCOUNT_NUMBER);
   } catch (e) {
     const report = { text: `❌ Electricity monitor could not read account ${env.ACCOUNT_NUMBER}:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
-    const result = send ? await notify(env, report) : null;
+    const sendErr = due || (send === "auto" && prevStatus.lastOk !== false);
+    const result = sendErr ? await notify(env, report) : null;
     if (save) await saveStatus(env, { ok: false, error: e.message, sent: result?.sent || [], low: false });
     throw e;
   }
@@ -21,16 +27,17 @@ async function run(env, { send = true, save = true } = {}) {
   if (save && env.READINGS) await env.READINGS.put(HISTORY_KEY, JSON.stringify(a.readings));
 
   const report = buildReport(reading, a, env);
-  const result = send ? await notify(env, report) : { sent: [], errors: [] };
+  const sendNow = due || (send === "auto" && report.low && !prevStatus.lastLow);
+  const result = sendNow ? await notify(env, report) : { sent: [], errors: [] };
   if (result.errors.length) console.error(result.errors.join("\n"));
-  if (save || send) await saveStatus(env, { ok: true, error: result.errors[0] || null, sent: result.sent, low: report.low, manual: !save });
+  if (save || sendNow) await saveStatus(env, { ok: true, error: result.errors[0] || null, sent: result.sent, low: report.low, manual: !save });
   return { reading, report: report.text, ...result };
 }
 
 export default {
-  // Hourly cron (see wrangler.toml)
-  async scheduled(_event, env, ctx) {
-    ctx.waitUntil(run(env));
+  // Hourly cron (see wrangler.toml): always records a reading, sends Telegram only when due.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(run(env, { send: "auto", now: new Date(event.scheduledTime || Date.now()) }));
   },
 
   // Endpoints are closed unless TRIGGER_TOKEN is set, and need ?token=<TRIGGER_TOKEN>.
@@ -79,6 +86,13 @@ export default {
 };
 
 const LAST_MANUAL_KEY = "last-manual-report";
+
+// True on local hours 00, 06, 12, 18 (for the default of 6) in TIMEZONE.
+export function isReportHour(env, now = new Date()) {
+  const every = Math.max(1, Number(env.REPORT_EVERY_HOURS) || 6);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: env.TIMEZONE || "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return hour % every === 0;
+}
 const MAX_PIN_ATTEMPTS = 10;
 
 // Wrong-PIN tracking for the dashboard. The dashboard checks the PIN itself and reports the
@@ -134,6 +148,7 @@ async function saveStatus(env, { ok, error, sent, low, manual = false }) {
   const prev = (await env.READINGS.get(STATUS_KEY, "json")) || {};
   const now = new Date().toISOString();
   const next = { ...prev, lastRunAt: manual ? prev.lastRunAt : now, lastOk: ok, lastError: error || null };
+  if (!manual) next.lastLow = low;
   if (sent.length) next.lastSent = { at: now, channels: sent, low, manual };
   if (low && sent.length) next.lastLowAlertAt = now;
   await env.READINGS.put(STATUS_KEY, JSON.stringify(next));

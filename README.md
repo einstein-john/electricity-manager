@@ -55,7 +55,9 @@ Without `TRIGGER_TOKEN` these URLs are switched off. Every request is rate limit
 30 per minute per IP, `/report` can only be sent once every 5 minutes
 (`REPORT_COOLDOWN_SECONDS`), and manual calls don't change the hourly usage history.
 
-After that a report arrives every hour on the hour. Reports are silent Telegram
+After that a reading is taken every hour and a Telegram report goes out every 6 hours
+(00, 06, 12, 18 local; `REPORT_EVERY_HOURS`), plus an immediate alert the first time the balance
+hits the limit or the meter can't be read. Reports are silent Telegram
 notifications unless the balance is low, so they don't buzz you all day.
 
 ## Settings (`wrangler.toml` → `[vars]`)
