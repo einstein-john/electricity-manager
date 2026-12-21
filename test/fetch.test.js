@@ -42,3 +42,17 @@ test("/history returns stored readings without a live call", async () => {
   assert.equal(j.lowBalanceTl, 200);
   assert.match(r.headers.get("cache-control"), /max-age=300/);
 });
+
+test("/report records status that /history returns", async () => {
+  const READINGS = kv();
+  const page = `<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"00381584","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"400","dPrepaidBalance":"150.5"}}}}</script>`;
+  globalThis.fetch = async (u) => String(u).includes("telegram") ? new Response("{}") : new Response(page);
+  const env = { TRIGGER_TOKEN: "secret", READINGS, ACCOUNT_NUMBER: "00381584", LOW_BALANCE_TL: "200", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" };
+  const r = await worker.fetch(req("/report?token=secret"), env);
+  assert.deepEqual((await r.json()).sent, ["telegram"]);
+  const h = await (await worker.fetch(req("/history?token=secret"), env)).json();
+  assert.equal(h.status.lastSent.manual, true);
+  assert.ok(h.status.lastLowAlertAt);
+  assert.equal(h.channels.telegram, true);
+  assert.equal(h.readings.length, 0); // manual calls don't add readings
+});
