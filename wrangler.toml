@@ -17,7 +17,7 @@ id = "28ae2c01220a4220a4686b4170072d69"
 ACCOUNT_NUMBER = "00381584"
 TIMEZONE = "Europe/Istanbul"   # Northern Cyprus local time
 # Extra alert when the balance falls below this (TL). Leave empty to use Kıb-Tek's own warning limit.
-LOW_BALANCE_TL = ""
+LOW_BALANCE_TL = "200"
 
 # Secrets (set with `npx wrangler secret put NAME`, never put them here):
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID       -> Telegram reports (recommended)
