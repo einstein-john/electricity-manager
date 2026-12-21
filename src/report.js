@@ -1,6 +1,6 @@
 import { round2 } from "./kibtek.js";
 
-const KEEP_HOURS = 24 * 8; // a week of hourly readings plus margin
+export const KEEP_HOURS = 24 * 35; // ~a month of hourly readings plus margin (for the dashboard)
 
 // Adds a reading to the history and works out usage, top-ups and an estimate of time left.
 export function analyse(history, reading, now = Date.now()) {

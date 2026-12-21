@@ -1,0 +1,289 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
+
+const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
+
+export default function Page() {
+  const [tab, setTab] = useState("now");
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [dark, setDark] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/data", { cache: "no-store" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      setData(j); setError(null);
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    load();
+    setDark(document.documentElement.dataset.theme === "dark");
+    const h = location.hash.slice(1);
+    if (["now", "history", "alerts"].includes(h)) setTab(h);
+  }, [load]);
+  const go = (t) => { setTab(t); history.replaceState(null, "", `#${t}`); window.scrollTo(0, 0); };
+
+  const toggleTheme = () => {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.dataset.theme = next ? "dark" : "";
+    try { localStorage.theme = next ? "dark" : "light"; } catch {}
+  };
+
+  const d = useMemo(() => (data ? derive(data) : null), [data]);
+  const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
+
+  return (
+    <>
+      <main className="app">
+        {error && <div className="err-box">Couldn't load data: {error}</div>}
+        {!d && !error && <p className="updated">Loading…</p>}
+        {d && tab === "now" && <Now d={d} data={data} theme={theme} onRefresh={load} loading={loading} />}
+        {d && tab === "history" && <History d={d} theme={theme} />}
+        {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onSent={load} />}
+      </main>
+      <nav className="nav"><div className="nav-in">
+        <NavBtn id="now" tab={tab} setTab={go} label="Now" icon={<Bolt />} />
+        <NavBtn id="history" tab={tab} setTab={go} label="History" icon={<Bars />} />
+        <NavBtn id="alerts" tab={tab} setTab={go} label="Alerts" icon={<Bell />} />
+      </div></nav>
+    </>
+  );
+}
+
+function Now({ d, data, theme, onRefresh, loading }) {
+  const bal = d.latest?.balance ?? 0;
+  const [int, dec] = bal.toFixed(2).split(".");
+  const low = d.limit !== null && bal <= d.limit;
+  const diff = d.limit !== null ? Math.abs(bal - d.limit).toFixed(2) : null;
+  const st = data.status || {};
+  const bars = d.hourly24;
+  const vals = bars.map((b) => b.value).filter((v) => v !== null);
+  const peak = vals.length ? Math.max(...vals) : null;
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  const lowV = vals.length ? Math.min(...vals) : null;
+
+  return (
+    <>
+      <div className="top">
+        <div className="status"><span className={`dot ${data.status?.lastOk === false ? "off" : ""}`} />{data.status?.lastOk === false ? "Meter unreachable" : "Meter active"}</div>
+        <div className="icons">
+          <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={onRefresh} aria-label="Refresh"><Refresh /></button>
+          {theme}
+        </div>
+      </div>
+
+      <section className="balance">
+        <div className="label">Balance</div>
+        <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
+        <div className="track">
+          <div className={`fill ${low ? "low" : ""}`} style={{ width: `${d.fill * 100}%` }} />
+          {d.limitMark !== null && <div className="mark" style={{ left: `${d.limitMark * 100}%` }} />}
+        </div>
+        <div className="track-meta">
+          {diff !== null ? <span className={low ? "warn" : ""}>{diff} {low ? "below" : "above"} limit</span> : <span />}
+          {d.limit !== null && <span>Limit {d.limit}</span>}
+        </div>
+      </section>
+
+      <div className="stats">
+        <Stat label="Last hour" value={tl(d.lastHour)} sub="TL" />
+        <Stat label="Today" value={tl(d.spentToday)} sub="TL spent" />
+        <Stat label="Left" value={fmtLeft(d.hoursLeft)} sub="at this rate" />
+      </div>
+
+      <h2>Alerts</h2>
+      <div className="list">
+        <div className="item">
+          <span className="ic"><Telegram /></span>
+          <div className="grow"><div className="t">{st.lastSent ? "Telegram sent" : "Nothing sent yet"}</div>
+            <div className="sub">{st.lastSent ? `${st.lastSent.low ? "Low balance notice" : "Hourly report"} · ${fmtWhen(st.lastSent.at, d.tz)}` : "Reports go out every hour"}</div></div>
+          {st.lastSent && <span className="accent"><Check /></span>}
+        </div>
+        <div className="item">
+          <span className="ic">{st.lastError ? <span className="accent"><Warn /></span> : <CircleCheck />}</span>
+          <div className="grow"><div className="t">{st.lastError ? "Last run had an error" : "No errors"}</div>
+            <div className="sub">{st.lastError || "All channels healthy"}</div></div>
+        </div>
+      </div>
+
+      <div className="row-head"><h2>Last 24 hours</h2><span>TL / hour</span></div>
+      <BarChart bars={bars} highlight={2} labelEvery={6} />
+      <div className="mini"><span>Peak <b>{tl(peak)}</b></span><span>Avg <b>{tl(avg)}</b></span><span>Low <b>{tl(lowV)}</b></span></div>
+      <div className="updated">{ago(d.latest?.time)}</div>
+    </>
+  );
+}
+
+function History({ d, theme }) {
+  const [range, setRange] = useState("week");
+  const p = useMemo(() => period(d, range), [d, range]);
+  const [int, dec] = p.total.toFixed(2).split(".");
+  const breakdown = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null).reverse();
+  const topUps = d.topUps;
+
+  return (
+    <>
+      <div className="top"><h1>History</h1>{theme}</div>
+      <div className="seg">
+        {["day", "week", "month"].map((r) => (
+          <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r[0].toUpperCase() + r.slice(1)}</button>
+        ))}
+      </div>
+
+      <section className="balance" style={{ marginTop: 44 }}>
+        <div className="label">{p.title}</div>
+        <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
+      </section>
+
+      <div className="stats" style={{ "--cols": 2 }}>
+        <Stat label={range === "day" ? "Hourly avg" : "Daily avg"} value={tl(p.avg)} />
+        <Stat label="Topped up" value={tl(p.topUpTotal)} />
+      </div>
+
+      <div style={{ marginTop: 40 }}><BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall /></div>
+
+      {breakdown.length > 0 && <>
+        <h2>Breakdown</h2>
+        <div className="list">
+          {breakdown.map((b) => (
+            <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className="right strong">{tl(b.value)} TL</div></div>
+          ))}
+        </div>
+      </>}
+
+      <h2>Top-ups</h2>
+      <div className="list">
+        {topUps.length === 0 && <div className="item"><div className="sub">No top-ups recorded yet</div></div>}
+        {topUps.map((t) => (
+          <div className="item" key={t.time}>
+            <span className="ic accent"><Plus /></span>
+            <div className="grow"><div className="t">+{tl(t.amount)}</div><div className="sub">{fmtWhen(t.time, d.tz)}</div></div>
+            <div className="right">Balance {tl(t.balance)}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Alerts({ d, data, theme, onSent }) {
+  const [state, setState] = useState({ busy: false, msg: null, err: false });
+  const st = data.status || {};
+  const send = async () => {
+    setState({ busy: true, msg: null, err: false });
+    try {
+      const r = await fetch("/api/send", { method: "POST" });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 429) throw new Error(j.error || "Sent recently. Try again in a few minutes.");
+      if (!r.ok) throw new Error(j.error || `Failed (HTTP ${r.status})`);
+      if (!j.sent?.length) throw new Error(j.errors?.[0] || "Nothing was sent");
+      setState({ busy: false, msg: `Sent. Balance ${tl(j.balance)} TL.`, err: false });
+      onSent();
+    } catch (e) { setState({ busy: false, msg: e.message, err: true }); }
+  };
+
+  return (
+    <>
+      <div className="top"><h1>Alerts</h1>{theme}</div>
+      <div className="send-wrap">
+        <button className="send" onClick={send} disabled={state.busy}>
+          <BellFill /><span>{state.busy ? "Sending…" : "Send alert"}</span>
+        </button>
+      </div>
+      <p className={`hint ${state.err ? "err" : ""}`}>{state.msg || "Tap to send a Telegram report now."}</p>
+
+      <div className="list" style={{ marginTop: 40 }}>
+        <div className="item"><span className="ic"><Telegram /></span>
+          <div className="grow"><div className="t">Telegram</div><div className="sub">Delivery channel</div></div>
+          <div className="right">{data.channels?.telegram ? "Connected" : "Not set up"}</div></div>
+        <div className="item"><span className="ic"><Gauge /></span>
+          <div className="grow"><div className="t">Warning limit</div><div className="sub">Alert sounds below this balance</div></div>
+          <div className="right strong">{d.limit ?? "–"}</div></div>
+        <div className="item"><span className="ic"><Clock /></span>
+          <div className="grow"><div className="t">Last alert</div><div className="sub">Low balance notice</div></div>
+          <div className="right">{fmtWhen(st.lastLowAlertAt, d.tz)}</div></div>
+        <div className="item"><span className="ic"><Clock /></span>
+          <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : "Hourly report"}</div></div>
+          <div className="right">{fmtWhen(st.lastSent?.at, d.tz)}</div></div>
+      </div>
+    </>
+  );
+}
+
+function Stat({ label, value, sub }) {
+  return <div><div className="label" style={{ fontSize: 18 }}>{label}</div><div className="v">{value}</div>{sub && <div className="s">{sub}</div>}</div>;
+}
+
+// Plain SVG bars: grey, with the top `highlight` values in the accent colour.
+function BarChart({ bars, highlight = 2, labelEvery = 1, tall = false }) {
+  const W = 360, Hh = tall ? 220 : 160, left = 34, bottom = 22;
+  const vals = bars.map((b) => b.value ?? 0);
+  const max = niceMax(Math.max(...vals, 0.01));
+  const top = [...vals].sort((a, b) => b - a).slice(0, highlight).filter((v) => v > 0);
+  const slot = (W - left) / bars.length;
+  const bw = Math.max(3, slot * 0.62);
+  const ticks = [0, max / 3, (2 * max) / 3, max];
+  const y = (v) => Hh - bottom - (v / max) * (Hh - bottom - 6);
+  return (
+    <div className="chart">
+      <svg viewBox={`0 0 ${W} ${Hh}`} role="img" aria-label="Usage chart">
+        {ticks.map((t) => (
+          <g key={t}><line className="grid" x1={left} x2={W} y1={y(t)} y2={y(t)} /><text x={left - 6} y={y(t) + 4} textAnchor="end">{fmtTick(t)}</text></g>
+        ))}
+        {bars.map((b, i) => {
+          const v = b.value ?? 0;
+          const x = left + i * slot + (slot - bw) / 2;
+          const hot = top.includes(v) && v > 0;
+          return (
+            <g key={i}>
+              {v > 0 && <rect x={x} y={y(v)} width={bw} height={Hh - bottom - y(v)} rx={1} fill={hot ? "var(--accent)" : "var(--bar)"}><title>{`${b.label ?? ""} ${v.toFixed(2)} TL`}</title></rect>}
+              {b.label && i % labelEvery === 0 && <text x={x + bw / 2} y={Hh - 4} textAnchor="middle">{b.label}</text>}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  const step = [1.2, 1.5, 2, 2.4, 3, 4, 5, 6, 8, 10].find((x) => n <= x) ?? 10;
+  return step * p;
+}
+const fmtTick = (t) => (t === 0 ? "0" : t >= 10 ? Math.round(t) : t >= 1 ? t.toFixed(1) : t.toFixed(2)).toString();
+const fmtDay = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short" }).format(new Date(t));
+
+function NavBtn({ id, tab, setTab, label, icon }) {
+  return <button className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{icon}<span>{label}</span></button>;
+}
+function ThemeBtn({ dark, onClick }) {
+  return <button className="icon-btn" onClick={onClick} aria-label="Toggle dark mode">{dark ? <Sun /> : <Moon />}</button>;
+}
+
+// Icons (inline SVG, no icon library)
+const S = (p) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p} />;
+const Bolt = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>;
+const Bars = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="10" width="4" height="10" rx="1.5" /><rect x="10" y="5" width="4" height="15" rx="1.5" /><rect x="16" y="8" width="4" height="12" rx="1.5" /></svg>;
+const Bell = () => <S width="26" height="26"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></S>;
+const BellFill = () => <svg width="56" height="56" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.7A6 6 0 0 1 18 10c0 5 2.5 7 2.5 7H3.5S6 15 6 10a6 6 0 0 1 4.5-5.8v-.7A1.5 1.5 0 0 1 12 2Zm-2.2 17h4.4a2.2 2.2 0 0 1-4.4 0Z" /></svg>;
+const Refresh = () => <S><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5" /><path d="M3 21v-5h5" /></S>;
+const Moon = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></svg>;
+const Sun = () => <S><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></S>;
+const Telegram = () => <svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="m6 11.6 10.6-4.2c.5-.2.9.1.8.8l-1.8 8.5c-.1.6-.5.7-1 .4l-2.8-2-1.3 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.2-4.7c.2-.2 0-.3-.3-.1l-6.4 4-2.8-.9c-.6-.2-.6-.6.2-.9Z" fill="var(--bg)" /></svg>;
+const Check = () => <S width="26" height="26" strokeWidth="2.5"><path d="m5 12 5 5L20 7" /></S>;
+const CircleCheck = () => <S width="26" height="26"><circle cx="12" cy="12" r="10" /><path d="m8 12 3 3 5-6" /></S>;
+const Warn = () => <S width="26" height="26"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></S>;
+const Plus = () => <S width="26" height="26" strokeWidth="2.5"><path d="M12 5v14M5 12h14" /></S>;
+const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="M12 13V7" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="14" r="2" fill="var(--bg)" /></svg>;
+const Clock = () => <S width="26" height="26"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;

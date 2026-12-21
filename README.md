@@ -48,7 +48,7 @@ npm run deploy
 - `https://electricity-manager.<you>.workers.dev/status?token=<TRIGGER_TOKEN>`: reads the meter, returns JSON, sends nothing.
 - `https://electricity-manager.<you>.workers.dev/report?token=<TRIGGER_TOKEN>`: reads the meter and sends a report now.
 
-- `.../history?token=<TRIGGER_TOKEN>&hours=168`: the stored hourly readings (up to 8 days) as JSON.
+- `.../history?token=<TRIGGER_TOKEN>&hours=168`: the stored hourly readings (up to 35 days) plus last-alert status as JSON.
   It only reads KV and never calls Kıb-Tek, so it's cheap; responses can be cached for 5 minutes.
 
 Without `TRIGGER_TOKEN` these URLs are switched off. Every request is rate limited to
@@ -77,9 +77,13 @@ npm run dev                      # then open http://localhost:8787/__scheduled t
 npm test
 ```
 
+## Dashboard
+
+A password-protected web dashboard lives in [`dashboard/`](dashboard/README.md) and deploys to Vercel.
+
 ## Notes
 
 - Kıb-Tek has no official API. If they redesign the site the Worker will send you an
   "❌ could not read account" message instead of a report; the parser is in `src/kibtek.js`.
-- Usage is worked out from balance drops between hourly readings (stored in KV, about a week).
+- Usage is worked out from balance drops between hourly readings (stored in KV, about a month).
   Everything fits comfortably in Cloudflare's free plan.
