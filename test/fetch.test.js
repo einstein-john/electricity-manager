@@ -100,3 +100,12 @@ test("cron sends Telegram only every 6 hours, but low balance right away once", 
   await tick("2026-12-21T23:00:00Z"); assert.equal(sent, 2);   // still low: no repeat
   assert.equal(JSON.parse(m.get("history")).length, 4);        // every hour still recorded
 });
+
+test("/history/remove drops readings in a window", async () => {
+  const READINGS = kv();
+  await READINGS.put("history", JSON.stringify([{ t: Date.parse("2026-12-22T00:00:00Z"), b: 1 }, { t: Date.parse("2026-12-22T03:00:00Z"), b: 2 }, { t: Date.parse("2026-12-22T06:00:00Z"), b: 3 }]));
+  const env = { TRIGGER_TOKEN: "secret", READINGS };
+  assert.equal((await worker.fetch(req("/history/remove?token=secret&from=2026-12-22T00:00:00Z&to=2026-12-22T05:30:00Z"), env)).status, 405);
+  const r = await worker.fetch(new Request("https://w.dev/history/remove?token=secret&from=2026-12-22T00:00:00Z&to=2026-12-22T05:30:00Z", { method: "POST" }), env);
+  assert.deepEqual(await r.json(), { removed: 2, remaining: 1 });
+});

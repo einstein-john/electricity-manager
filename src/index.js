@@ -46,6 +46,8 @@ export default {
   //   POST /auth/attempt {ip, ok}  -> dashboard PIN bookkeeping (10 wrong PINs blocks the IP)
   //   GET /auth/blocked            -> list blocked IPs
   //   GET /auth/unblock?ip=1.2.3.4 -> remove a block (or delete the "blocked:<ip>" key in KV)
+  //   POST /history/remove?from=ISO&to=ISO -> delete bad readings in that window
+  //   POST /history/record      -> take and store a reading now (no message)
   //   GET /history[?hours=168] -> stored hourly readings (up to 35 days) + status (no live call, cacheable)
   // Every request is rate limited per IP; /report also has a global cooldown so the
   // bot can't be used to spam you. Manual calls don't touch the hourly history.
@@ -58,7 +60,7 @@ export default {
       if (!success) return text("Too many requests", 429, { "retry-after": "60" });
     }
 
-    if (!["/report", "/status", "/history"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
+    if (!["/report", "/status", "/history", "/history/remove", "/history/record"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
     if (!env.TRIGGER_TOKEN) return text("Disabled: set the TRIGGER_TOKEN secret to enable this endpoint", 403);
     if (!(await safeEqual(url.searchParams.get("token") || "", env.TRIGGER_TOKEN))) return text("Forbidden", 403);
 
@@ -66,6 +68,21 @@ export default {
 
     // Stored hourly readings only: one KV read, no call to Kıb-Tek.
     if (url.pathname === "/history") return history(env, url);
+
+    // Maintenance (POST only): drop bad readings, or take a reading now without sending.
+    if (url.pathname === "/history/remove" || url.pathname === "/history/record") {
+      if (request.method !== "POST") return text("Use POST", 405);
+      if (url.pathname === "/history/record") {
+        const out = await run(env, { send: false, save: true });
+        return Response.json({ recorded: out.reading.balance });
+      }
+      const from = Date.parse(url.searchParams.get("from")), to = Date.parse(url.searchParams.get("to"));
+      if (!from || !to || to < from) return Response.json({ error: "?from=ISO&to=ISO required" }, { status: 400 });
+      const all = (await env.READINGS.get(HISTORY_KEY, "json")) || [];
+      const keep = all.filter((r) => r.t < from || r.t > to);
+      await env.READINGS.put(HISTORY_KEY, JSON.stringify(keep));
+      return Response.json({ removed: all.length - keep.length, remaining: keep.length });
+    }
 
     const send = url.pathname === "/report";
     if (send && env.READINGS) {
