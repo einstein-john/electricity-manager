@@ -13,7 +13,7 @@ export function analyse(history, reading, now = Date.now()) {
   let topUp = null;
   if (prev) {
     const diff = round2(prev.b - reading.balance);
-    if (diff >= 0) lastHourUsed = diff;
+    if (diff >= 0) lastHourUsed = reading.balance < 0 ? 0 : diff;
     else topUp = round2(-diff);
   }
 
@@ -31,13 +31,14 @@ export function analyse(history, reading, now = Date.now()) {
   return { readings, lastHourUsed, topUp, used6h, used24h, used7d, hoursLeft };
 }
 
-// Sums balance drops between consecutive readings since `from`, ignoring top-ups.
+// Sums balance drops between consecutive readings since `from`, ignoring rises. A drop that
+// ends below zero is Kıb-Tek's negative-balance (cut-off) charge, not usage, so it's skipped.
 function usageSince(readings, from) {
   const window = readings.filter((r) => r.t >= from);
   let used = 0;
   for (let i = 1; i < window.length; i++) {
     const d = window[i - 1].b - window[i].b;
-    if (d > 0) used += d;
+    if (d > 0 && window[i].b >= 0) used += d;
   }
   const hours = window.length > 1 ? (window[window.length - 1].t - window[0].t) / 3600e3 : 0;
   return { used: round2(used), hours: round2(hours) };

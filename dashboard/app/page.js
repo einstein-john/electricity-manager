@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
 
+const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
 const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
 
 export default function Page() {
@@ -138,6 +139,7 @@ function History({ d, theme }) {
   const [int, dec] = p.total.toFixed(2).split(".");
   const breakdown = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null).reverse();
   const topUps = d.topUps;
+  const adj = d.adjustments;
 
   return (
     <>
@@ -164,6 +166,19 @@ function History({ d, theme }) {
         <Collapsible title="Breakdown" summary={`${breakdown.length} ${breakdown.length === 1 ? "day" : "days"}`}>
           {breakdown.map((b) => (
             <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className="right strong">{tl(b.value)} TL</div></div>
+          ))}
+        </Collapsible>
+      )}
+
+      {adj.length > 0 && (
+        <Collapsible title="Charges & credits" summary={`${adj.length} · ${signed(adj.reduce((a, x) => a + x.amount, 0))}`}>
+          {adj.map((x) => (
+            <div className="item" key={x.time}>
+              <span className={`ic ${x.kind === "charge" ? "accent" : ""}`}>{x.kind === "charge" ? <Minus /> : <Plus />}</span>
+              <div className="grow"><div className="t">{signed(x.amount)}</div>
+                <div className="sub">{x.kind === "charge" ? "Kıb-Tek charge (negative balance)" : "Credit (not a payment)"} · {fmtWhen(x.time, d.tz)}</div></div>
+              <div className="right">Balance {tl(x.balance)}</div>
+            </div>
           ))}
         </Collapsible>
       )}
@@ -376,5 +391,6 @@ const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24"><circle cx="
 const LockIcon = () => <S width="26" height="26"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></S>;
 const Backspace = () => <S width="28" height="28"><path d="M21 5H8l-6 7 6 7h13a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" /><path d="m12 9 6 6M18 9l-6 6" /></S>;
 const Arrow = () => <S width="28" height="28" strokeWidth="2.5"><path d="M5 12h14M13 6l6 6-6 6" /></S>;
+const Minus = () => <S width="26" height="26" strokeWidth="2.5"><path d="M5 12h14" /></S>;
 const Chevron = () => <S width="20" height="20" strokeWidth="2.25"><path d="m6 9 6 6 6-6" /></S>;
 const Clock = () => <S width="26" height="26"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;

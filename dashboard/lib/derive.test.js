@@ -38,3 +38,20 @@ test("empty history is safe", () => {
   assert.equal(d.latest, null);
   assert.equal(period(d, "week", now).total, 0);
 });
+
+test("negative-balance charge isn't usage; small rises are credits", () => {
+  const H2 = 3600e3, base = Date.parse("2026-12-22T00:00:00Z");
+  const at2 = (h) => new Date(base + h * H2).toISOString();
+  const data2 = { timezone: "Europe/Istanbul", readings: [
+    { time: at2(0), balance: 200.00 }, { time: at2(3), balance: -400.00 }, { time: at2(12), balance: 350.00 },
+    { time: at2(24), balance: 370.00 }, { time: at2(48), balance: 362.00 },
+  ] };
+  const d = derive(data2, base + 50 * H2);
+  const w = period(d, "week", base + 50 * H2);
+  assert.equal(w.total, 8.03);          // only the real drop
+  assert.equal(w.chargeTotal, 600.00);
+  assert.equal(w.topUpTotal, 900);
+  assert.equal(w.creditTotal, 20.00);
+  assert.equal(d.topUps.length, 1);
+  assert.deepEqual(d.adjustments.map((a) => a.kind), ["credit", "charge"]);
+});

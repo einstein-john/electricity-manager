@@ -1,15 +1,24 @@
-// Turns the Worker's hourly balance readings into the numbers the screens show.
-// Usage = balance drops between readings; a rise is a top-up. All money is TL.
+// Turns the Worker's hourly balance readings into the numbers the screens show. All money is TL.
+// - A drop is usage, unless the balance ends below zero: that's Kıb-Tek's charge for running
+//   into negative (cut-off/reconnection), shown separately and never counted as usage.
+// - A rise of TOPUP_MIN or more is a top-up (payment); a smaller rise is an unexplained credit.
 
 const H = 3600e3;
 const r2 = (n) => Math.round(n * 100) / 100;
+export const TOPUP_MIN = 50;
 
 export function steps(readings) {
   const out = [];
   for (let i = 1; i < readings.length; i++) {
     const a = readings[i - 1], b = readings[i];
     const d = r2(a.balance - b.balance);
-    out.push({ time: b.time, t: Date.parse(b.time), used: d > 0 ? d : 0, topUp: d < 0 ? -d : 0, balance: b.balance });
+    const drop = d > 0 ? d : 0, rise = d < 0 ? -d : 0;
+    const charge = drop && b.balance < 0 ? drop : 0;
+    out.push({
+      time: b.time, t: Date.parse(b.time), balance: b.balance,
+      used: drop - charge, charge,
+      topUp: rise >= TOPUP_MIN ? rise : 0, credit: rise && rise < TOPUP_MIN ? rise : 0,
+    });
   }
   return out;
 }
@@ -46,6 +55,8 @@ export function derive(data, now = Date.now()) {
     limitMark: limit ? Math.min(1, limit / maxSeen) : null,
     hourly24: hourlyBars(st, now, 24),
     topUps: st.filter((s) => s.topUp > 0).map((s) => ({ time: s.time, amount: s.topUp, balance: s.balance })).reverse(),
+    adjustments: st.filter((s) => s.charge > 0 || s.credit > 0)
+      .map((s) => ({ time: s.time, amount: s.charge ? -s.charge : s.credit, kind: s.charge ? "charge" : "credit", balance: s.balance })).reverse(),
     steps: st,
   };
 }
@@ -87,6 +98,8 @@ function summarise(d, bars, span, now, title) {
     title, bars, total,
     avg: withData.length ? r2(total / withData.length) : 0,
     topUpTotal: sum(inSpan, (s) => s.topUp),
+    chargeTotal: sum(inSpan, (s) => s.charge),
+    creditTotal: sum(inSpan, (s) => s.credit),
     peak: withData.reduce((m, b) => (b.value > (m?.value ?? -1) ? b : m), null),
   };
 }
