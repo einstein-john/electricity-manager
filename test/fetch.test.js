@@ -109,3 +109,35 @@ test("/history/remove drops readings in a window", async () => {
   const r = await worker.fetch(new Request("https://w.dev/history/remove?token=secret&from=2026-12-22T00:00:00Z&to=2026-12-22T05:30:00Z", { method: "POST" }), env);
   assert.deepEqual(await r.json(), { removed: 2, remaining: 1 });
 });
+
+test("fetchAccount retries when Kıb-Tek answers without the account", async () => {
+  const { fetchAccount } = await import("../src/kibtek.js");
+  let calls = 0;
+  const good = `<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"1","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"400","dPrepaidBalance":"99"}}}}</script>`;
+  const bad = `<script id="__NEXT_DATA__">{"page":"/","props":{"pageProps":{"sAccNoError":true}}}</script>`;
+  globalThis.fetch = async () => new Response(++calls < 3 ? bad : good);
+  const a = await fetchAccount("1", { attempts: 3, delays: [0, 0] });
+  assert.equal(a.balance, 99);
+  calls = -10;
+  await assert.rejects(fetchAccount("1", { attempts: 2, delays: [0] }), /sAccNoError.*after 2 tries/);
+});
+
+test("catch-up run at :20 only works when the hourly reading failed", async () => {
+  const m = new Map();
+  const READINGS = { get: async (k, t) => { const v = m.get(k) ?? null; return t === "json" && v ? JSON.parse(v) : v; }, put: async (k, v) => m.set(k, v) };
+  let kib = 0, tg = 0;
+  globalThis.fetch = async (u) => {
+    if (String(u).includes("telegram")) { tg++; return new Response("{}"); }
+    kib++;
+    return new Response(`<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"1","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"400","dPrepaidBalance":"300"}}}}</script>`);
+  };
+  const env = { TIMEZONE: "Europe/Istanbul", READINGS, ACCOUNT_NUMBER: "1", LOW_BALANCE_TL: "200", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" };
+  const tick = async (iso) => { const p = []; await worker.scheduled({ scheduledTime: Date.parse(iso) }, env, { waitUntil: (x) => p.push(x) }); await Promise.all(p); };
+  m.set("status", JSON.stringify({ lastOk: true }));
+  await tick("2026-12-26T05:20:00Z"); assert.equal(kib, 0);           // last run fine: nothing to do
+  m.set("status", JSON.stringify({ lastOk: false, lastSent: { at: "2026-12-26T01:00:00Z" } }));
+  await tick("2026-12-26T05:20:00Z"); assert.equal(kib, 1); assert.equal(tg, 0); // 08:20 local: retry, no report
+  m.set("status", JSON.stringify({ lastOk: false, lastSent: { at: "2026-12-26T01:00:00Z" } }));
+  await tick("2026-12-26T03:20:00Z"); assert.equal(tg, 1);            // 06:20 local: missed 06:00 report, send it now
+  assert.equal(JSON.parse(m.get("status")).lastOk, true);
+});
