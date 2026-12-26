@@ -160,17 +160,15 @@ function History({ d, theme }) {
 
       <div style={{ marginTop: 40 }}><BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall /></div>
 
-      {breakdown.length > 0 && <>
-        <h2>Breakdown</h2>
-        <div className="list">
+      {breakdown.length > 0 && (
+        <Collapsible title="Breakdown" summary={`${breakdown.length} ${breakdown.length === 1 ? "day" : "days"}`}>
           {breakdown.map((b) => (
             <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className="right strong">{tl(b.value)} TL</div></div>
           ))}
-        </div>
-      </>}
+        </Collapsible>
+      )}
 
-      <h2>Top-ups</h2>
-      <div className="list">
+      <Collapsible title="Top-ups" summary={topUps.length ? `${topUps.length} · +${tl(topUps.reduce((a, t) => a + t.amount, 0))}` : "None"}>
         {topUps.length === 0 && <div className="item"><div className="sub">No top-ups recorded yet</div></div>}
         {topUps.map((t) => (
           <div className="item" key={t.time}>
@@ -179,7 +177,7 @@ function History({ d, theme }) {
             <div className="right">Balance {tl(t.balance)}</div>
           </div>
         ))}
-      </div>
+      </Collapsible>
     </>
   );
 }
@@ -291,6 +289,23 @@ function PinScreen({ onUnlock }) {
   );
 }
 
+// Section that starts collapsed so long lists don't take over the page. Remembers its state.
+function Collapsible({ title, summary, children }) {
+  const key = `vw_open_${title}`;
+  const [open, setOpen] = useState(false);
+  useEffect(() => { try { setOpen(localStorage[key] === "1"); } catch {} }, [key]);
+  const toggle = () => setOpen((o) => { try { localStorage[key] = o ? "0" : "1"; } catch {} return !o; });
+  return (
+    <section>
+      <button className="coll-head" onClick={toggle} aria-expanded={open}>
+        <h2>{title}</h2>
+        <span className="coll-sum">{summary}<span className={`chev ${open ? "up" : ""}`}><Chevron /></span></span>
+      </button>
+      {open && <div className="list">{children}</div>}
+    </section>
+  );
+}
+
 function Stat({ label, value, sub }) {
   return <div><div className="label" style={{ fontSize: 18 }}>{label}</div><div className="v">{value}</div>{sub && <div className="s">{sub}</div>}</div>;
 }
@@ -361,4 +376,5 @@ const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24"><circle cx="
 const LockIcon = () => <S width="26" height="26"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></S>;
 const Backspace = () => <S width="28" height="28"><path d="M21 5H8l-6 7 6 7h13a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" /><path d="m12 9 6 6M18 9l-6 6" /></S>;
 const Arrow = () => <S width="28" height="28" strokeWidth="2.5"><path d="M5 12h14M13 6l6 6-6 6" /></S>;
+const Chevron = () => <S width="20" height="20" strokeWidth="2.25"><path d="m6 9 6 6 6-6" /></S>;
 const Clock = () => <S width="26" height="26"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
