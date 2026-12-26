@@ -8,7 +8,7 @@ keep_vars = true
 
 # Every hour, on the hour (UTC): records a reading; Telegram only every REPORT_EVERY_HOURS
 [triggers]
-crons = ["0 * * * *"]
+crons = ["0 * * * *", "20 * * * *", "40 * * * *"]  # :20/:40 only retry a failed hourly reading
 
 # Stores the last reading so each report can show usage since the previous hour.
 # Already created in your Cloudflare account (electricity-monitor-READINGS).

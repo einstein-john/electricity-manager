@@ -5,7 +5,22 @@
 const BASE = "https://online.kibtek.com";
 const UA = "Mozilla/5.0 (compatible; electricity-monitor/1.0)";
 
-export async function fetchAccount(accountNumber) {
+// Kıb-Tek sometimes answers without the account (seen at night from Cloudflare's cron
+// locations), so try a few times with a fresh session before giving up.
+export async function fetchAccount(accountNumber, { attempts = 3, delays = [4000, 10000] } = {}) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fetchOnce(accountNumber);
+    } catch (e) {
+      lastErr = e;
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, delays[i] ?? delays[delays.length - 1]));
+    }
+  }
+  throw new Error(`${lastErr.message} (after ${attempts} tries)`);
+}
+
+async function fetchOnce(accountNumber) {
   const accNo = String(accountNumber).replace(/^\*/, "").trim();
   const post = await fetch(`${BASE}/?lang=en&t=prepaid`, {
     method: "POST",
@@ -48,7 +63,9 @@ export function parseAccountPage(html) {
   const data = JSON.parse(m[1]);
   const acc = data?.props?.pageProps?.account;
   if (!acc || acc.dPrepaidBalance === undefined) {
-    throw new Error("Kıb-Tek page has no prepaid account data (wrong account number?)");
+    const props = data?.props?.pageProps || {};
+    const hint = Object.keys(props).length ? ` [page: ${data.page || "?"}, ${JSON.stringify(props).slice(0, 120)}]` : ` [page: ${data.page || "?"}]`;
+    throw new Error(`Kıb-Tek page has no prepaid account data${hint}`);
   }
   return {
     accountNumber: acc.sAccNo,
