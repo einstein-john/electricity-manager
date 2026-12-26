@@ -72,7 +72,9 @@ function Now({ d, data, theme, onRefresh, loading }) {
   const low = d.limit !== null && bal <= d.limit;
   const diff = d.limit !== null ? Math.abs(bal - d.limit).toFixed(2) : null;
   const st = data.status || {};
-  const bars = d.hourly24;
+  // Kıb-Tek deducts once a day, so the Now page shows one bar per day for the last week.
+  const week = period(d, "week");
+  const bars = week.bars;
   const vals = bars.map((b) => b.value).filter((v) => v !== null);
   const peak = vals.length ? Math.max(...vals) : null;
   const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
@@ -122,8 +124,8 @@ function Now({ d, data, theme, onRefresh, loading }) {
         </div>
       </div>
 
-      <div className="row-head"><h2>Last 24 hours</h2><span>TL / hour</span></div>
-      <BarChart bars={bars} highlight={2} labelEvery={6} />
+      <div className="row-head"><h2>Last 7 days</h2><span>TL / day</span></div>
+      <BarChart bars={bars} highlight={1} labelEvery={1} />
       <div className="mini"><span>Peak <b>{tl(peak)}</b></span><span>Avg <b>{tl(avg)}</b></span><span>Low <b>{tl(lowV)}</b></span></div>
       <div className="updated">{ago(d.latest?.time)}</div>
     </>
