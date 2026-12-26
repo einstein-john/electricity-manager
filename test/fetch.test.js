@@ -141,3 +141,13 @@ test("catch-up run at :20 only works when the hourly reading failed", async () =
   await tick("2026-12-26T03:20:00Z"); assert.equal(tg, 1);            // 06:20 local: missed 06:00 report, send it now
   assert.equal(JSON.parse(m.get("status")).lastOk, true);
 });
+
+test("a page for a different account is rejected and retried", async () => {
+  const { fetchAccount } = await import("../src/kibtek.js");
+  const page = (acc, bal) => `<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"${acc}","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"400","dPrepaidBalance":"${bal}"}}}}</script>`;
+  let calls = 0;
+  globalThis.fetch = async () => new Response(++calls === 1 ? page("00999999", 512.30) : page("00123456", 350));
+  assert.equal((await fetchAccount("00123456", { delays: [0, 0] })).balance, 350);
+  globalThis.fetch = async () => new Response(page("00999999", 512.30));
+  await assert.rejects(fetchAccount("00123456", { attempts: 2, delays: [0] }), /different account/);
+});

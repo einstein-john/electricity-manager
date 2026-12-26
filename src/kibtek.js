@@ -54,8 +54,15 @@ async function fetchOnce(accountNumber) {
     throw new Error(`Kıb-Tek returned HTTP ${post.status}`);
   }
 
-  return parseAccountPage(html);
+  const account = parseAccountPage(html);
+  // Kıb-Tek has been seen returning a page for a different account; never accept that.
+  if (normAcc(account.accountNumber) !== normAcc(accNo)) {
+    throw new Error(`Kıb-Tek returned a different account's page (asked for ${accNo})`);
+  }
+  return account;
 }
+
+const normAcc = (n) => String(n ?? "").replace(/^\*/, "").replace(/^0+/, "").trim();
 
 export function parseAccountPage(html) {
   const m = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
