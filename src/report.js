@@ -1,4 +1,5 @@
 import { round2 } from "./kibtek.js";
+import { CHARGE_AT } from "./corrections.js";
 
 export const KEEP_HOURS = 24 * 35; // ~a month of hourly readings plus margin (for the dashboard)
 
@@ -38,7 +39,7 @@ function usageSince(readings, from) {
   let used = 0;
   for (let i = 1; i < window.length; i++) {
     const d = window[i - 1].b - window[i].b;
-    if (d > 0 && window[i].b >= 0) used += d;
+    if (d > 0 && window[i].b >= 0 && !CHARGE_AT.includes(window[i].t)) used += d;
   }
   const hours = window.length > 1 ? (window[window.length - 1].t - window[0].t) / 3600e3 : 0;
   return { used: round2(used), hours: round2(hours) };

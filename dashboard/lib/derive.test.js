@@ -50,8 +50,23 @@ test("negative-balance charge isn't usage; small rises are credits", () => {
   const w = period(d, "week", base + 50 * H2);
   assert.equal(w.total, 8.03);          // only the real drop
   assert.equal(w.chargeTotal, 600.00);
-  assert.equal(w.topUpTotal, 900);
+  assert.equal(w.topUpTotal, 350.00); // 900 paid, 400.00 cleared the negative balance
+  assert.equal(w.paidTotal, 900);
   assert.equal(w.creditTotal, 20.00);
   assert.equal(d.topUps.length, 1);
   assert.deepEqual(d.adjustments.map((a) => a.kind), ["credit", "charge"]);
+});
+
+test("user corrections: extra charge, off-book payment, unknown days", () => {
+  const base = Date.parse("2026-12-21T12:00:00Z"), H3 = 3600e3;
+  const at3 = (h) => new Date(base + h * H3).toISOString();
+  const rs = [[0, 250.75], [17, 200.00], [20, -400.00], [29, 350.00], [36, 370.00], [60, 362.00]].map(([h, b]) => ({ time: at3(h), balance: b }));
+  const now = base + 62 * H3;
+  const d = derive({ timezone: "Europe/Istanbul", readings: rs }, now, { chargeAt: [at3(17)], payments: [{ time: at3(0), paid 1000, cleared: 700 }] });
+  const w = period(d, "week", now);
+  assert.equal(w.chargeTotal, 700.00);
+  assert.equal(w.total, 8.03);
+  assert.equal(w.avg, 8.03);
+  assert.equal(w.topUpTotal, 650.00); assert.equal(w.paidTotal, 2300);
+  assert.ok(w.unknownDays >= 2);
 });

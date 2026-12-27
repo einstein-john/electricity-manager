@@ -2,22 +2,26 @@
 // - A drop is usage, unless the balance ends below zero: that's Kıb-Tek's charge for running
 //   into negative (cut-off/reconnection), shown separately and never counted as usage.
 // - A rise of TOPUP_MIN or more is a top-up (payment); a smaller rise is an unexplained credit.
+//   A top-up made while the balance was negative first clears that debt: `paid` is what was paid,
+//   `cleared` the part that went to the negative balance, `amount` what was left to use.
+// User corrections (lib/events.js) are passed in by the page; tests pass their own.
 
 const H = 3600e3;
 const r2 = (n) => Math.round(n * 100) / 100;
 export const TOPUP_MIN = 50;
 
-export function steps(readings) {
+export function steps(readings, chargeAt = []) {
   const out = [];
   for (let i = 1; i < readings.length; i++) {
     const a = readings[i - 1], b = readings[i];
     const d = r2(a.balance - b.balance);
     const drop = d > 0 ? d : 0, rise = d < 0 ? -d : 0;
-    const charge = drop && b.balance < 0 ? drop : 0;
+    const charge = drop && (b.balance < 0 || chargeAt.includes(b.time)) ? drop : 0;
     out.push({
       time: b.time, t: Date.parse(b.time), balance: b.balance,
       used: drop - charge, charge,
       topUp: rise >= TOPUP_MIN ? rise : 0, credit: rise && rise < TOPUP_MIN ? rise : 0,
+      cleared: rise >= TOPUP_MIN && a.balance < 0 ? -a.balance : 0,
     });
   }
   return out;
@@ -29,10 +33,10 @@ export function dayKey(t, tz) {
 
 const sum = (xs, f) => r2(xs.reduce((s, x) => s + f(x), 0));
 
-export function derive(data, now = Date.now()) {
+export function derive(data, now = Date.now(), { payments = [], chargeAt = [] } = {}) {
   const tz = data.timezone || "Europe/Istanbul";
   const readings = (data.readings || []).filter((r) => typeof r.balance === "number");
-  const st = steps(readings);
+  const st = steps(readings, chargeAt);
   const latest = readings[readings.length - 1] || null;
   const limit = data.lowBalanceTl ?? null;
 
@@ -54,7 +58,11 @@ export function derive(data, now = Date.now()) {
     fill: latest ? Math.min(1, latest.balance / maxSeen) : 0,
     limitMark: limit ? Math.min(1, limit / maxSeen) : null,
     hourly24: hourlyBars(st, now, 24),
-    topUps: st.filter((s) => s.topUp > 0).map((s) => ({ time: s.time, amount: s.topUp, balance: s.balance })).reverse(),
+    topUps: [
+      ...st.filter((s) => s.topUp > 0).map((s) => ({ time: s.time, t: s.t, paid: s.topUp, cleared: r2(s.cleared), amount: r2(s.topUp - s.cleared), balance: s.balance })),
+      ...payments.map((p) => ({ time: p.time, t: Date.parse(p.time), paid: p.paid, cleared: p.cleared || 0, amount: r2(p.paid - (p.cleared || 0)), balance: null, offBook: true, note: p.note })),
+    ].sort((a, b) => b.t - a.t),
+    firstT: readings.length ? Date.parse(readings[0].time) : null,
     adjustments: st.filter((s) => s.charge > 0 || s.credit > 0)
       .map((s) => ({ time: s.time, amount: s.charge ? -s.charge : s.credit, kind: s.charge ? "charge" : "credit", balance: s.balance })).reverse(),
     steps: st,
@@ -85,7 +93,10 @@ export function period(d, range, now = Date.now()) {
     const t = now - i * 24 * H;
     const key = dayKey(t, d.tz);
     const inDay = d.steps.filter((s) => dayKey(s.t, d.tz) === key);
-    bars.push({ t, key, value: inDay.length ? sum(inDay, (s) => s.used) : null, label: dayLabel(t, d.tz, range) });
+    // Kıb-Tek posts one update a day. A day's usage is unknown when that update was a net
+    // credit or a charge (they hide the real usage), or the day is the first monitored one.
+    const unknown = inDay.length > 0 && (inDay.some((s) => s.credit > 0 || s.charge > 0) || (d.firstT !== null && dayKey(d.firstT, d.tz) === key));
+    bars.push({ t, key, unknown, value: inDay.length && !unknown ? sum(inDay, (s) => s.used) : null, label: dayLabel(t, d.tz, range) });
   }
   return summarise(d, bars, days * 24 * H, now, `Last ${days} days`);
 }
@@ -97,7 +108,11 @@ function summarise(d, bars, span, now, title) {
   return {
     title, bars, total,
     avg: withData.length ? r2(total / withData.length) : 0,
-    topUpTotal: sum(inSpan, (s) => s.topUp),
+    // "Topped up" = what was left to use after any negative balance was cleared. The cleared part
+    // isn't counted again: it pays off the charges, which are totalled from the drops below zero.
+    topUpTotal: sum(d.topUps.filter((u) => u.t > now - span), (u) => u.amount),
+    paidTotal: sum(d.topUps.filter((u) => u.t > now - span), (u) => u.paid),
+    unknownDays: bars.filter((b) => b.unknown).length,
     chargeTotal: sum(inSpan, (s) => s.charge),
     creditTotal: sum(inSpan, (s) => s.credit),
     peak: withData.reduce((m, b) => (b.value > (m?.value ?? -1) ? b : m), null),

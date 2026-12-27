@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
+import { PAYMENTS, CHARGE_AT } from "../lib/events.js";
 
 const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
 const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
@@ -42,7 +43,7 @@ export default function Page() {
     try { localStorage.theme = next ? "dark" : "light"; } catch {}
   };
 
-  const d = useMemo(() => (data ? derive(data) : null), [data]);
+  const d = useMemo(() => (data ? derive(data, Date.now(), { payments: PAYMENTS, chargeAt: CHARGE_AT }) : null), [data]);
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
 
   if (locked) return <PinScreen onUnlock={load} />;
@@ -105,9 +106,9 @@ function Now({ d, data, theme, onRefresh, loading }) {
       </section>
 
       <div className="stats">
-        <Stat label="Last hour" value={tl(d.lastHour)} sub="TL" />
+        <Stat label="Daily avg" value={tl(week.avg || null)} sub="TL / day" />
         <Stat label="Today" value={tl(d.spentToday)} sub="TL spent" />
-        <Stat label="Left" value={fmtLeft(d.hoursLeft)} sub="at this rate" />
+        <Stat label="Left" value={fmtLeft(week.avg > 0 ? (bal / week.avg) * 24 : d.hoursLeft)} sub="at this rate" />
       </div>
 
       <h2>Alerts</h2>
@@ -127,6 +128,7 @@ function Now({ d, data, theme, onRefresh, loading }) {
 
       <div className="row-head"><h2>Last 7 days</h2><span>TL / day</span></div>
       <BarChart bars={bars} highlight={1} labelEvery={1} />
+      {week.unknownDays > 0 && <div className="note">? = usage hidden that day by a credit or charge</div>}
       <div className="mini"><span>Peak <b>{tl(peak)}</b></span><span>Avg <b>{tl(avg)}</b></span><span>Low <b>{tl(lowV)}</b></span></div>
       <div className="updated">{ago(d.latest?.time)}</div>
     </>
@@ -137,7 +139,7 @@ function History({ d, theme }) {
   const [range, setRange] = useState("week");
   const p = useMemo(() => period(d, range), [d, range]);
   const [int, dec] = p.total.toFixed(2).split(".");
-  const breakdown = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null).reverse();
+  const breakdown = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown).reverse();
   const topUps = d.topUps;
   const adj = d.adjustments;
 
@@ -157,15 +159,16 @@ function History({ d, theme }) {
 
       <div className="stats" style={{ "--cols": 2 }}>
         <Stat label={range === "day" ? "Hourly avg" : "Daily avg"} value={tl(p.avg)} />
-        <Stat label="Topped up" value={tl(p.topUpTotal)} />
+        <Stat label="Topped up" value={tl(p.topUpTotal)} sub={p.paidTotal > p.topUpTotal ? `to use · paid ${tl(p.paidTotal)}` : undefined} />
       </div>
 
       <div style={{ marginTop: 40 }}><BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall /></div>
+      {p.unknownDays > 0 && <div className="note">{p.unknownDays} {p.unknownDays === 1 ? "day" : "days"} unknown (?), left out of the average</div>}
 
       {breakdown.length > 0 && (
         <Collapsible title="Breakdown" summary={`${breakdown.length} ${breakdown.length === 1 ? "day" : "days"}`}>
           {breakdown.map((b) => (
-            <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className="right strong">{tl(b.value)} TL</div></div>
+            <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className={`right ${b.unknown ? "" : "strong"}`}>{b.unknown ? "Unknown" : `${tl(b.value)} TL`}</div></div>
           ))}
         </Collapsible>
       )}
@@ -188,8 +191,10 @@ function History({ d, theme }) {
         {topUps.map((t) => (
           <div className="item" key={t.time}>
             <span className="ic accent"><Plus /></span>
-            <div className="grow"><div className="t">+{tl(t.amount)}</div><div className="sub">{fmtWhen(t.time, d.tz)}</div></div>
-            <div className="right">Balance {tl(t.balance)}</div>
+            <div className="grow"><div className="t">+{tl(t.amount)}{t.cleared > 0 && <span className="sub"> to use</span>}</div>
+              {t.cleared > 0 && <div className="sub">Paid {tl(t.paid)} − {tl(t.cleared)} cleared the negative balance</div>}
+              <div className="sub">{t.note ? `${t.note} · ` : ""}{fmtWhen(t.time, d.tz)}</div></div>
+            {t.balance !== null && <div className="right">Balance {tl(t.balance)}</div>}
           </div>
         ))}
       </Collapsible>
@@ -347,6 +352,7 @@ function BarChart({ bars, highlight = 2, labelEvery = 1, tall = false }) {
           const hot = top.includes(v) && v > 0;
           return (
             <g key={i}>
+              {b.unknown && <text className="unk" x={x + bw / 2} y={Hh - bottom - 6} textAnchor="middle">?<title>Usage unknown this day</title></text>}
               {v > 0 && <rect x={x} y={y(v)} width={bw} height={Hh - bottom - y(v)} rx={1} fill={hot ? "var(--accent)" : "var(--bar)"}><title>{`${b.label ?? ""} ${v.toFixed(2)} TL`}</title></rect>}
               {b.label && i % labelEvery === 0 && <text x={x + bw / 2} y={Hh - 4} textAnchor="middle">{b.label}</text>}
             </g>
