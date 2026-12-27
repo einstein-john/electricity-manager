@@ -5,6 +5,7 @@ import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
 import { PAYMENTS, CHARGE_AT } from "../lib/events.js";
 
 const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
+const r2 = (n) => Math.round(n * 100) / 100;
 const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
 
 export default function Page() {
@@ -138,7 +139,7 @@ function Now({ d, data, theme, onRefresh, loading }) {
 function History({ d, theme }) {
   const [range, setRange] = useState("week");
   const p = useMemo(() => period(d, range), [d, range]);
-  const [int, dec] = p.total.toFixed(2).split(".");
+  const [int, dec] = p.out.toFixed(2).split(".");
   const breakdown = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown).reverse();
   const topUps = d.topUps;
   const adj = d.adjustments;
@@ -155,10 +156,15 @@ function History({ d, theme }) {
       <section className="balance" style={{ marginTop: 44 }}>
         <div className="label">{p.title}</div>
         <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
+        <div className="track-meta" style={{ justifyContent: "flex-start", gap: 6, flexWrap: "wrap" }}>
+          {p.gone > 0
+            ? <span>Went out: {tl(p.total)} used + {tl(p.gone)} gone before a cut-off (usage or charges, split unknown)</span>
+            : <span>Used</span>}
+        </div>
       </section>
 
       <div className="stats" style={{ "--cols": 2 }}>
-        <Stat label={range === "day" ? "Hourly avg" : "Daily avg"} value={tl(p.avg)} />
+        <Stat label={range === "day" ? "Hourly avg" : "Daily avg"} value={tl(p.avg)} sub={range === "day" ? undefined : "known days only"} />
         <Stat label="Topped up" value={tl(p.topUpTotal)} sub={p.paidTotal > p.topUpTotal ? `to use · paid ${tl(p.paidTotal)}` : undefined} />
       </div>
 
@@ -171,6 +177,10 @@ function History({ d, theme }) {
             <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className={`right ${b.unknown ? "" : "strong"}`}>{b.unknown ? "Unknown" : `${tl(b.value)} TL`}</div></div>
           ))}
         </Collapsible>
+      )}
+
+      {range !== "day" && (p.topUpTotal > 0 || p.creditTotal > 0) && (
+        <div className="note">Topped up {tl(p.topUpTotal)}{p.creditTotal > 0 ? ` + credits ${tl(p.creditTotal)}` : ""} − went out {tl(p.out)} = {tl(r2(p.topUpTotal + p.creditTotal - p.out))}{d.latest ? ` (balance now ${tl(d.latest.balance)})` : ""}</div>
       )}
 
       {d.sinceTopUp && <SinceTopUp l={d.sinceTopUp} tz={d.tz} />}

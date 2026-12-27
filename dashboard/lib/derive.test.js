@@ -79,3 +79,15 @@ test("since-last-top-up ledger adds up to the balance", () => {
   assert.deepEqual([l.start, l.credits, l.available, l.used, l.balance, l.matches], [350.00, 43.00, 393, 46.1, 350, true]);
   assert.equal(l.cleared, 400.00);
 });
+
+test("week total includes balance gone before a cut-off, and closes to the balance", () => {
+  const base = Date.parse("2026-12-21T12:00:00Z"), H5 = 3600e3;
+  const at5 = (h) => new Date(base + h * H5).toISOString();
+  const rs = [[1, 250.75], [17, 200.00], [20, -400.00], [29, 350.00], [36, 370.00], [60, 362.00]].map(([h, b]) => ({ time: at5(h), balance: b }));
+  const now = base + 62 * H5;
+  const d = derive({ readings: rs }, now, { chargeAt: [at5(17)], payments: [{ time: at5(0), paid 1000, cleared: 700 }] });
+  const w = period(d, "week", now);
+  assert.equal(w.total, 8.03);
+  assert.equal(w.gone, 376);
+  assert.equal(Math.round((w.topUpTotal + w.creditTotal - w.out) * 100) / 100, 362.00);
+});

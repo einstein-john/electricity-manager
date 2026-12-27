@@ -22,6 +22,9 @@ export function steps(readings, chargeAt = []) {
       used: drop - charge, charge,
       topUp: rise >= TOPUP_MIN ? rise : 0, credit: rise && rise < TOPUP_MIN ? rise : 0,
       cleared: rise >= TOPUP_MIN && a.balance < 0 ? -a.balance : 0,
+      // The part of a charge that ate positive balance (the rest went into debt, which a later
+      // top-up clears and which is already taken off that top-up's "to use" amount).
+      chargeFromBalance: charge ? r2(Math.min(charge, Math.max(a.balance, 0))) : 0,
     });
   }
   return out;
@@ -64,6 +67,7 @@ export function derive(data, now = Date.now(), { payments = [], chargeAt = [] } 
     ].sort((a, b) => b.t - a.t),
     sinceTopUp: ledger(st, latest),
     firstT: readings.length ? Date.parse(readings[0].time) : null,
+    firstBalance: readings.length ? readings[0].balance : null,
     adjustments: st.filter((s) => s.charge > 0 || s.credit > 0)
       .map((s) => ({ time: s.time, amount: s.charge ? -s.charge : s.credit, kind: s.charge ? "charge" : "credit", balance: s.balance })).reverse(),
     steps: st,
@@ -121,8 +125,14 @@ function summarise(d, bars, span, now, title) {
   const withData = bars.filter((b) => b.value !== null);
   const total = sum(withData, (b) => b.value);
   const inSpan = d.steps.filter((s) => s.t > now - span);
+  // Balance that went out without being recorded as usage: charges that ate positive balance,
+  // plus any part of a pre-monitoring payment already gone by the first reading. How much of it
+  // was real usage is unknown, so it stays out of the average and the days-left estimate.
+  const gap = sum(d.topUps.filter((u) => u.offBook && u.t > now - span && d.firstT !== null && d.firstT >= u.t),
+    (u) => Math.max(0, u.amount - d.firstBalance));
+  const gone = r2(sum(inSpan, (s) => s.chargeFromBalance) + gap);
   return {
-    title, bars, total,
+    title, bars, total, gone, out: r2(total + gone),
     avg: withData.length ? r2(total / withData.length) : 0,
     // "Topped up" = what was left to use after any negative balance was cleared. The cleared part
     // isn't counted again: it pays off the charges, which are totalled from the drops below zero.
