@@ -70,3 +70,12 @@ test("user corrections: extra charge, off-book payment, unknown days", () => {
   assert.equal(w.topUpTotal, 650.00); assert.equal(w.paidTotal, 2300);
   assert.ok(w.unknownDays >= 2);
 });
+
+test("since-last-top-up ledger adds up to the balance", () => {
+  const base = Date.parse("2026-12-22T00:00:00Z"), H4 = 3600e3;
+  const at4 = (h) => new Date(base + h * H4).toISOString();
+  const rs = [[0, -400.00], [5, 350.00], [24, 370.00], [48, 362.00], [72, 385.00], [96, 366.00], [120, 350]].map(([h, b]) => ({ time: at4(h), balance: b }));
+  const l = derive({ readings: rs }, base + 121 * H4).sinceTopUp;
+  assert.deepEqual([l.start, l.credits, l.available, l.used, l.balance, l.matches], [350.00, 43.00, 393, 46.1, 350, true]);
+  assert.equal(l.cleared, 400.00);
+});

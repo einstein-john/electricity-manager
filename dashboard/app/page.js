@@ -173,6 +173,8 @@ function History({ d, theme }) {
         </Collapsible>
       )}
 
+      {d.sinceTopUp && <SinceTopUp l={d.sinceTopUp} tz={d.tz} />}
+
       {adj.length > 0 && (
         <Collapsible title="Charges & credits" summary={`${adj.length} · ${signed(adj.reduce((a, x) => a + x.amount, 0))}`}>
           {adj.map((x) => (
@@ -198,6 +200,24 @@ function History({ d, theme }) {
           </div>
         ))}
       </Collapsible>
+    </>
+  );
+}
+
+// The running sum from the last top-up to today's balance, so the maths is easy to follow.
+function SinceTopUp({ l, tz }) {
+  const row = (k, v, cls = "") => <div className={`item ${cls}`}><div className="grow">{k}</div><div className="right strong">{v}</div></div>;
+  return (
+    <>
+      <h2>Since last top-up</h2>
+      <div className="list ledger">
+        {row(<>Top-up, {fmtWhen(l.time, tz)}{l.cleared > 0 && <div className="sub">Paid {tl(l.paid)} − {tl(l.cleared)} cleared the negative balance</div>}</>, `+${tl(l.start)}`)}
+        {l.credits > 0 && row("Credits from Kıb-Tek", `+${tl(l.credits)}`)}
+        {row("Available to use", tl(l.available), "sum")}
+        {row("Used", `−${tl(l.used)}`)}
+        {l.charges > 0 && row("Kıb-Tek charges", `−${tl(l.charges)}`)}
+        {row(l.matches ? "Balance now" : "Balance now (doesn't add up: a reading may be missing)", tl(l.balance), "sum")}
+      </div>
     </>
   );
 }

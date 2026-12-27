@@ -62,11 +62,27 @@ export function derive(data, now = Date.now(), { payments = [], chargeAt = [] } 
       ...st.filter((s) => s.topUp > 0).map((s) => ({ time: s.time, t: s.t, paid: s.topUp, cleared: r2(s.cleared), amount: r2(s.topUp - s.cleared), balance: s.balance })),
       ...payments.map((p) => ({ time: p.time, t: Date.parse(p.time), paid: p.paid, cleared: p.cleared || 0, amount: r2(p.paid - (p.cleared || 0)), balance: null, offBook: true, note: p.note })),
     ].sort((a, b) => b.t - a.t),
+    sinceTopUp: ledger(st, latest),
     firstT: readings.length ? Date.parse(readings[0].time) : null,
     adjustments: st.filter((s) => s.charge > 0 || s.credit > 0)
       .map((s) => ({ time: s.time, amount: s.charge ? -s.charge : s.credit, kind: s.charge ? "charge" : "credit", balance: s.balance })).reverse(),
     steps: st,
   };
+}
+
+// "Since last top-up": what the last top-up left to use, plus credits, minus usage and charges,
+// which should add up to the current balance.
+export function ledger(st, latest) {
+  let i = st.length - 1;
+  while (i >= 0 && !(st[i].topUp > 0)) i--;
+  if (i < 0 || !latest) return null;
+  const top = st[i], after = st.slice(i + 1);
+  const start = r2(top.balance);
+  const credits = sum(after, (s) => s.credit);
+  const used = sum(after, (s) => s.used), charges = sum(after, (s) => s.charge);
+  const available = r2(start + credits);
+  return { time: top.time, paid: top.topUp, cleared: r2(top.cleared), start, credits, available, used, charges,
+    balance: latest.balance, matches: Math.abs(available - used - charges - latest.balance) < 0.02 };
 }
 
 // One bar per clock hour for the last n hours (null where we have no reading).
