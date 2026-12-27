@@ -136,13 +136,22 @@ function Now({ d, data, theme, onRefresh, loading }) {
   );
 }
 
+// History: one headline (what you used), one money in/out summary that adds up to the balance,
+// the chart, then the per-day list and every payment/adjustment in one place.
 function History({ d, theme }) {
   const [range, setRange] = useState("week");
   const p = useMemo(() => period(d, range), [d, range]);
-  const [int, dec] = p.out.toFixed(2).split(".");
-  const breakdown = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown).reverse();
-  const topUps = d.topUps;
-  const adj = d.adjustments;
+  const [int, dec] = p.total.toFixed(2).split(".");
+  const knownDays = p.bars.filter((b) => b.value !== null).length;
+  const days = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown).reverse();
+  const span = range === "day" ? 24 : range === "week" ? 24 * 7 : 24 * 30;
+  const since = Date.now() - span * 3600e3;
+  const events = [
+    ...d.topUps.map((t) => ({ ...t, kind: "topup" })),
+    ...d.adjustments.map((a) => ({ ...a, t: Date.parse(a.time) })),
+  ].filter((e) => e.t > since).sort((a, b) => b.t - a.t);
+  const hasFlow = range !== "day" && (p.topUpTotal > 0 || p.creditTotal > 0 || p.gone > 0);
+  const cleared = r2(p.paidTotal - p.topUpTotal);
 
   return (
     <>
@@ -153,84 +162,66 @@ function History({ d, theme }) {
         ))}
       </div>
 
-      <section className="balance" style={{ marginTop: 44 }}>
-        <div className="label">{p.title}</div>
+      <section className="balance" style={{ marginTop: 40 }}>
+        <div className="label">Used · {p.title.toLowerCase()}</div>
         <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
-        <div className="track-meta" style={{ justifyContent: "flex-start", gap: 6, flexWrap: "wrap" }}>
-          {p.gone > 0
-            ? <span>Went out: {tl(p.total)} used + {tl(p.gone)} gone before a cut-off (usage or charges, split unknown)</span>
-            : <span>Used</span>}
+        <div className="hero-sub">
+          {range === "day"
+            ? `${tl(p.avg)} TL / hour on average`
+            : knownDays ? `${tl(p.avg)} TL / day on average · ${knownDays} of ${p.bars.length} days known` : "No full days recorded yet"}
         </div>
       </section>
 
-      <div className="stats" style={{ "--cols": 2 }}>
-        <Stat label={range === "day" ? "Hourly avg" : "Daily avg"} value={tl(p.avg)} sub={range === "day" ? undefined : "known days only"} />
-        <Stat label="Topped up" value={tl(p.topUpTotal)} sub={p.paidTotal > p.topUpTotal ? `to use · paid ${tl(p.paidTotal)}` : undefined} />
-      </div>
-
-      <div style={{ marginTop: 40 }}><BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall /></div>
-      {p.unknownDays > 0 && <div className="note">{p.unknownDays} {p.unknownDays === 1 ? "day" : "days"} unknown (?), left out of the average</div>}
-
-      {breakdown.length > 0 && (
-        <Collapsible title="Breakdown" summary={`${breakdown.length} ${breakdown.length === 1 ? "day" : "days"}`}>
-          {breakdown.map((b) => (
-            <div className="item" key={b.key}><div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div><div className={`right ${b.unknown ? "" : "strong"}`}>{b.unknown ? "Unknown" : `${tl(b.value)} TL`}</div></div>
-          ))}
-        </Collapsible>
+      {hasFlow && (
+        <section className="flow">
+          <h2>Money in and out</h2>
+          <div className="flow-row"><span>Topped up<small>{cleared > 0 ? `Paid ${tl(p.paidTotal)}, ${tl(cleared)} cleared negative balance` : "Paid"}</small></span><b className="pos">+{tl(p.topUpTotal)}</b></div>
+          {p.creditTotal > 0 && <div className="flow-row"><span>Credits from Kıb-Tek<small>Not payments</small></span><b className="pos">+{tl(p.creditTotal)}</b></div>}
+          <div className="flow-row"><span>Used</span><b>−{tl(p.total)}</b></div>
+          {p.gone > 0 && <div className="flow-row"><span>Gone before a cut-off<small>Usage or charges, split unknown</small></span><b>−{tl(p.gone)}</b></div>}
+          <div className="flow-row total"><span>Balance now</span><b>{tl(r2(p.topUpTotal + p.creditTotal - p.out))} TL</b></div>
+        </section>
       )}
 
-      {range !== "day" && (p.topUpTotal > 0 || p.creditTotal > 0) && (
-        <div className="note">Topped up {tl(p.topUpTotal)}{p.creditTotal > 0 ? ` + credits ${tl(p.creditTotal)}` : ""} − went out {tl(p.out)} = {tl(r2(p.topUpTotal + p.creditTotal - p.out))}{d.latest ? ` (balance now ${tl(d.latest.balance)})` : ""}</div>
-      )}
+      <div className="row-head"><h2>{range === "day" ? "By hour" : "By day"}</h2><span>TL</span></div>
+      <BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall />
+      {p.unknownDays > 0 && <div className="note">? Usage unknown: hidden by a credit or charge, or not monitored all day</div>}
 
-      {d.sinceTopUp && <SinceTopUp l={d.sinceTopUp} tz={d.tz} />}
-
-      {adj.length > 0 && (
-        <Collapsible title="Charges & credits" summary={`${adj.length} · ${signed(adj.reduce((a, x) => a + x.amount, 0))}`}>
-          {adj.map((x) => (
-            <div className="item" key={x.time}>
-              <span className={`ic ${x.kind === "charge" ? "accent" : ""}`}>{x.kind === "charge" ? <Minus /> : <Plus />}</span>
-              <div className="grow"><div className="t">{signed(x.amount)}</div>
-                <div className="sub">{x.kind === "charge" ? "Kıb-Tek charge (negative balance)" : "Credit (not a payment)"} · {fmtWhen(x.time, d.tz)}</div></div>
-              <div className="right">Balance {tl(x.balance)}</div>
+      {days.length > 0 && (
+        <Collapsible title="Daily usage" summary={`${days.length} days`}>
+          {days.map((b) => (
+            <div className="item" key={b.key}>
+              <div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div>
+              <div className={`right ${b.unknown ? "" : "strong"}`}>{b.unknown ? "Unknown" : `${tl(b.value)} TL`}</div>
             </div>
           ))}
         </Collapsible>
       )}
 
-      <Collapsible title="Top-ups" summary={topUps.length ? `${topUps.length} · +${tl(topUps.reduce((a, t) => a + t.amount, 0))}` : "None"}>
-        {topUps.length === 0 && <div className="item"><div className="sub">No top-ups recorded yet</div></div>}
-        {topUps.map((t) => (
-          <div className="item" key={t.time}>
-            <span className="ic accent"><Plus /></span>
-            <div className="grow"><div className="t">+{tl(t.amount)}{t.cleared > 0 && <span className="sub"> to use</span>}</div>
-              {t.cleared > 0 && <div className="sub">Paid {tl(t.paid)} − {tl(t.cleared)} cleared the negative balance</div>}
-              <div className="sub">{t.note ? `${t.note} · ` : ""}{fmtWhen(t.time, d.tz)}</div></div>
-            {t.balance !== null && <div className="right">Balance {tl(t.balance)}</div>}
-          </div>
-        ))}
+      <Collapsible title="Payments & adjustments" summary={events.length ? `${events.length}` : "None"}>
+        {events.length === 0 && <div className="item"><div className="sub">Nothing in this period</div></div>}
+        {events.map((e) => {
+          const pos = e.kind === "topup" || e.kind === "credit";
+          const title = e.kind === "topup" ? "Top-up" : e.kind === "credit" ? "Credit from Kıb-Tek" : "Kıb-Tek charge";
+          const detail = e.kind === "topup"
+            ? (e.cleared > 0 ? `Paid ${tl(e.paid)}, ${tl(e.cleared)} cleared negative balance` : null)
+            : e.kind === "charge" ? "Balance went negative / cut-off" : "Not a payment";
+          return (
+            <div className="item ev" key={e.kind + e.time}>
+              <div className="grow">
+                <div className="ev-top"><span className="t">{title}</span><span className={`amt ${pos ? "pos" : "neg"}`}>{pos ? "+" : "−"}{tl(Math.abs(e.amount))}</span></div>
+                {detail && <div className="sub">{detail}</div>}
+                {e.note && <div className="sub">{e.note}</div>}
+                <div className="sub">{fmtWhen(e.time, d.tz)}{e.balance !== null && e.balance !== undefined ? ` · balance ${tl(e.balance)}` : ""}</div>
+              </div>
+            </div>
+          );
+        })}
       </Collapsible>
     </>
   );
 }
 
-// The running sum from the last top-up to today's balance, so the maths is easy to follow.
-function SinceTopUp({ l, tz }) {
-  const row = (k, v, cls = "") => <div className={`item ${cls}`}><div className="grow">{k}</div><div className="right strong">{v}</div></div>;
-  return (
-    <>
-      <h2>Since last top-up</h2>
-      <div className="list ledger">
-        {row(<>Top-up, {fmtWhen(l.time, tz)}{l.cleared > 0 && <div className="sub">Paid {tl(l.paid)} − {tl(l.cleared)} cleared the negative balance</div>}</>, `+${tl(l.start)}`)}
-        {l.credits > 0 && row("Credits from Kıb-Tek", `+${tl(l.credits)}`)}
-        {row("Available to use", tl(l.available), "sum")}
-        {row("Used", `−${tl(l.used)}`)}
-        {l.charges > 0 && row("Kıb-Tek charges", `−${tl(l.charges)}`)}
-        {row(l.matches ? "Balance now" : "Balance now (doesn't add up: a reading may be missing)", tl(l.balance), "sum")}
-      </div>
-    </>
-  );
-}
 
 function Alerts({ d, data, theme, onSent, onLock }) {
   const [state, setState] = useState({ busy: false, msg: null, err: false });
