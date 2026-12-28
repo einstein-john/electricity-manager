@@ -108,7 +108,7 @@ function Now({ d, data, theme, onRefresh, loading }) {
 
       <div className="stats">
         <Stat label="Daily avg" value={tl(week.avg || null)} sub="TL / day" />
-        <Stat label="Today" value={tl(d.spentToday)} sub="TL spent" />
+        <Stat label="Yesterday" value={d.yesterday === "unknown" ? "?" : tl(d.yesterday)} sub={d.yesterday === null ? "after ~2 AM" : d.yesterday === "unknown" ? "hidden by a credit" : "TL used"} />
         <Stat label="Left" value={fmtLeft(week.avg > 0 ? (bal / week.avg) * 24 : d.hoursLeft)} sub="at this rate" />
       </div>
 
@@ -129,7 +129,7 @@ function Now({ d, data, theme, onRefresh, loading }) {
 
       <div className="row-head"><h2>Last 7 days</h2><span>TL / day</span></div>
       <BarChart bars={bars} highlight={1} labelEvery={1} />
-      {week.unknownDays > 0 && <div className="note">? = usage hidden that day by a credit or charge</div>}
+      <DayNote p={week} />
       <div className="mini"><span>Peak <b>{tl(peak)}</b></span><span>Avg <b>{tl(avg)}</b></span><span>Low <b>{tl(lowV)}</b></span></div>
       <div className="updated">{ago(d.latest?.time)}</div>
     </>
@@ -143,14 +143,14 @@ function History({ d, theme }) {
   const p = useMemo(() => period(d, range), [d, range]);
   const [int, dec] = p.total.toFixed(2).split(".");
   const knownDays = p.bars.filter((b) => b.value !== null).length;
-  const days = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown).reverse();
+  const days = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown || b.pending).reverse();
   const span = range === "day" ? 24 : range === "week" ? 24 * 7 : 24 * 30;
   const since = Date.now() - span * 3600e3;
   const events = [
     ...d.topUps.map((t) => ({ ...t, kind: "topup" })),
     ...d.adjustments.map((a) => ({ ...a, t: Date.parse(a.time) })),
   ].filter((e) => e.t > since).sort((a, b) => b.t - a.t);
-  const hasFlow = range !== "day" && (p.topUpTotal > 0 || p.creditTotal > 0 || p.gone > 0);
+  const hasFlow = range !== "day" && (p.topUpTotal > 0 || p.creditTotal > 0 || p.gone > 0 || p.usedInSpan > 0);
   const cleared = r2(p.paidTotal - p.topUpTotal);
 
   return (
@@ -175,24 +175,26 @@ function History({ d, theme }) {
       {hasFlow && (
         <section className="flow">
           <h2>Money in and out</h2>
-          <div className="flow-row"><span>Topped up<small>{cleared > 0 ? `Paid ${tl(p.paidTotal)}, ${tl(cleared)} cleared negative balance` : "Paid"}</small></span><b className="pos">+{tl(p.topUpTotal)}</b></div>
+          {p.startBalance !== 0 && <div className="flow-row"><span>Balance at the start</span><b>{tl(p.startBalance)}</b></div>}
+          {p.topUpTotal > 0 && <div className="flow-row"><span>Topped up<small>{cleared > 0 ? `Paid ${tl(p.paidTotal)}, ${tl(cleared)} cleared negative balance` : "Paid"}</small></span><b className="pos">+{tl(p.topUpTotal)}</b></div>}
           {p.creditTotal > 0 && <div className="flow-row"><span>Credits from Kıb-Tek<small>Not payments</small></span><b className="pos">+{tl(p.creditTotal)}</b></div>}
-          <div className="flow-row"><span>Used</span><b>−{tl(p.total)}</b></div>
+          <div className="flow-row"><span>Used</span><b>−{tl(p.usedInSpan)}</b></div>
           {p.gone > 0 && <div className="flow-row"><span>Gone before a cut-off<small>Usage or charges, split unknown</small></span><b>−{tl(p.gone)}</b></div>}
-          <div className="flow-row total"><span>Balance now</span><b>{tl(r2(p.topUpTotal + p.creditTotal - p.out))} TL</b></div>
+          {Math.abs(p.other) >= 0.02 && <div className="flow-row"><span>Not matched<small>A reading may be missing</small></span><b>{p.other > 0 ? "−" : "+"}{tl(Math.abs(p.other))}</b></div>}
+          <div className="flow-row total"><span>Balance now</span><b>{tl(p.endBalance)} TL</b></div>
         </section>
       )}
 
       <div className="row-head"><h2>{range === "day" ? "By hour" : "By day"}</h2><span>TL</span></div>
       <BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall />
-      {p.unknownDays > 0 && <div className="note">? Usage unknown: hidden by a credit or charge, or not monitored all day</div>}
+      {range !== "day" && <DayNote p={p} />}
 
       {days.length > 0 && (
         <Collapsible title="Daily usage" summary={`${days.length} days`}>
           {days.map((b) => (
             <div className="item" key={b.key}>
               <div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div>
-              <div className={`right ${b.unknown ? "" : "strong"}`}>{b.unknown ? "Unknown" : `${tl(b.value)} TL`}</div>
+              <div className={`right ${b.value === null ? "" : "strong"}`}>{b.pending ? "Shows tomorrow ~2 AM" : b.unknown ? "Unknown" : `${tl(b.value)} TL`}{b.covers > 1 && <div className="sub">covers {b.covers} days</div>}</div>
             </div>
           ))}
         </Collapsible>
@@ -331,6 +333,15 @@ function PinScreen({ onUnlock }) {
 }
 
 // Section that starts collapsed so long lists don't take over the page. Remembers its state.
+// Explains the chart's markers. Kıb-Tek takes each day's usage off early the next morning.
+function DayNote({ p }) {
+  const parts = ["Each bar is the day the electricity was used (Kıb-Tek takes it off at ~2 AM the next morning)."];
+  if (p.pendingDays) parts.push("… = not taken off yet.");
+  if (p.unknownDays) parts.push("? = hidden by a credit or charge.");
+  if (p.multiDay.length) parts.push(`A missed update means ${p.multiDay.map((b) => b.label).join(", ")} covers more than one day.`);
+  return <div className="note">{parts.join(" ")}</div>;
+}
+
 function Collapsible({ title, summary, children }) {
   const key = `vw_open_${title}`;
   const [open, setOpen] = useState(false);
@@ -373,6 +384,7 @@ function BarChart({ bars, highlight = 2, labelEvery = 1, tall = false }) {
           const hot = top.includes(v) && v > 0;
           return (
             <g key={i}>
+              {b.pending && <text className="unk" x={x + bw / 2} y={Hh - bottom - 6} textAnchor="middle">…<title>Shows after tomorrow's ~2 AM update</title></text>}
               {b.unknown && <text className="unk" x={x + bw / 2} y={Hh - bottom - 6} textAnchor="middle">?<title>Usage unknown this day</title></text>}
               {v > 0 && <rect x={x} y={y(v)} width={bw} height={Hh - bottom - y(v)} rx={1} fill={hot ? "var(--accent)" : "var(--bar)"}><title>{`${b.label ?? ""} ${v.toFixed(2)} TL`}</title></rect>}
               {b.label && i % labelEvery === 0 && <text x={x + bw / 2} y={Hh - 4} textAnchor="middle">{b.label}</text>}

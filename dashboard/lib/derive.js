@@ -18,7 +18,7 @@ export function steps(readings, chargeAt = []) {
     const drop = d > 0 ? d : 0, rise = d < 0 ? -d : 0;
     const charge = drop && (b.balance < 0 || chargeAt.includes(b.time)) ? drop : 0;
     out.push({
-      time: b.time, t: Date.parse(b.time), balance: b.balance,
+      time: b.time, t: Date.parse(b.time), balance: b.balance, prevBalance: a.balance, prevT: Date.parse(a.time),
       used: drop - charge, charge,
       topUp: rise >= TOPUP_MIN ? rise : 0, credit: rise && rise < TOPUP_MIN ? rise : 0,
       cleared: rise >= TOPUP_MIN && a.balance < 0 ? -a.balance : 0,
@@ -46,6 +46,10 @@ export function derive(data, now = Date.now(), { payments = [], chargeAt = [] } 
   const lastHour = st.length ? st[st.length - 1].used : null;
   const today = dayKey(now, tz);
   const spentToday = sum(st.filter((s) => dayKey(s.t, tz) === today), (s) => s.used);
+  // Yesterday's usage, from this morning's update (null until it has been read).
+  const yKey = prevKey(today);
+  const yBilled = st.filter((s) => billedDay(s, tz) === yKey);
+  const yesterday = !yBilled.length ? null : yBilled.some((s) => s.credit > 0 || s.charge > 0) ? "unknown" : sum(yBilled, (s) => s.used);
 
   const last24 = st.filter((s) => s.t > now - 24 * H);
   const used24 = sum(last24, (s) => s.used);
@@ -57,7 +61,7 @@ export function derive(data, now = Date.now(), { payments = [], chargeAt = [] } 
   const maxSeen = Math.max(...readings.map((r) => r.balance), limit || 0, 1);
 
   return {
-    tz, latest, limit, lastHour, spentToday, hoursLeft, perHour: r2(perHour),
+    tz, latest, limit, lastHour, spentToday, yesterday, hoursLeft, perHour: r2(perHour),
     fill: latest ? Math.min(1, latest.balance / maxSeen) : 0,
     limitMark: limit ? Math.min(1, limit / maxSeen) : null,
     hourly24: hourlyBars(st, now, 24),
@@ -101,46 +105,83 @@ export function hourlyBars(st, now, n) {
   return bars;
 }
 
+// Kıb-Tek posts one update a day, early the next morning (about 02:00 local). So a daily
+// update's usage (or credit) belongs to the day before the one it lands on. Charges and
+// top-ups keep the date they really happened.
+export function prevKey(key) {
+  const [y, m, dd] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, dd - 1)).toISOString().slice(0, 10);
+}
+export function billedDay(s, tz) {
+  return s.charge > 0 || s.topUp > 0 ? dayKey(s.t, tz) : prevKey(dayKey(s.t, tz));
+}
+// How many daily updates a step covers: more than one when readings were missing across a morning.
+function daysCovered(s, tz) {
+  let n = 0, k = dayKey(s.t, tz);
+  const from = dayKey(s.prevT, tz);
+  while (k > from) { n++; k = prevKey(k); }
+  return Math.max(1, n);
+}
+
 // History tab: Day = 24 hourly bars, Week = 7 daily bars, Month = 30 daily bars.
 export function period(d, range, now = Date.now()) {
   if (range === "day") {
     const bars = hourlyBars(d.steps, now, 24).map((b) => ({ ...b, label: hourLabel(b.t, d.tz) }));
-    return summarise(d, bars, 24 * H, now, "Last 24 hours");
+    const inSpan = d.steps.filter((s) => s.t > now - 24 * H);
+    return summarise(d, bars, inSpan, now, "Last 24 hours");
   }
   const days = range === "week" ? 7 : 30;
-  const bars = [];
+  const latestKey = d.latest ? dayKey(Date.parse(d.latest.time), d.tz) : null;
+  const latestLocalHour = d.latest ? Number(new Intl.DateTimeFormat("en-GB", { timeZone: d.tz, hour: "2-digit", hourCycle: "h23" }).format(new Date(d.latest.time))) : 0;
+  const firstKey = d.firstT !== null ? dayKey(d.firstT, d.tz) : null;
+  const bars = [], keys = new Set();
   for (let i = days - 1; i >= 0; i--) {
     const t = now - i * 24 * H;
     const key = dayKey(t, d.tz);
-    const inDay = d.steps.filter((s) => dayKey(s.t, d.tz) === key);
-    // Kıb-Tek posts one update a day. A day's usage is unknown when that update was a net
-    // credit or a charge (they hide the real usage), or the day is the first monitored one.
-    const unknown = inDay.length > 0 && (inDay.some((s) => s.credit > 0 || s.charge > 0) || (d.firstT !== null && dayKey(d.firstT, d.tz) === key));
-    bars.push({ t, key, unknown, value: inDay.length && !unknown ? sum(inDay, (s) => s.used) : null, label: dayLabel(t, d.tz, range) });
+    keys.add(key);
+    const billed = d.steps.filter((s) => billedDay(s, d.tz) === key);
+    // Not known until the next morning's update has been read.
+    const nextKey = dayKey(Date.parse(key + "T12:00:00Z") + 24 * H, "UTC");
+    const pending = latestKey === null || latestKey < nextKey || (latestKey === nextKey && latestLocalHour < 3 && !billed.some((s) => s.used > 0 || s.credit > 0));
+    const covers = Math.max(1, ...billed.filter((s) => s.used > 0 || s.credit > 0).map((s) => daysCovered(s, d.tz)));
+    // Unknown when the update was a net credit, a charge happened that day, or the day began
+    // before monitoring did.
+    const before = firstKey === null || key < firstKey;
+    const unknown = !pending && !before && (billed.some((s) => s.credit > 0 || s.charge > 0) || key === firstKey);
+    const value = pending || unknown || before ? null : sum(billed, (s) => s.used);
+    bars.push({ t, key, pending: pending && !before, unknown, covers, value, label: dayLabel(t, d.tz, range) });
   }
-  return summarise(d, bars, days * 24 * H, now, `Last ${days} days`);
+  const inSpan = d.steps.filter((s) => keys.has(billedDay(s, d.tz)));
+  return summarise(d, bars, inSpan, now, `Last ${days} days`, days * 24 * H);
 }
 
-function summarise(d, bars, span, now, title) {
+function summarise(d, bars, inSpan, now, title, span = 24 * H) {
   const withData = bars.filter((b) => b.value !== null);
   const total = sum(withData, (b) => b.value);
-  const inSpan = d.steps.filter((s) => s.t > now - span);
   // Balance that went out without being recorded as usage: charges that ate positive balance,
   // plus any part of a pre-monitoring payment already gone by the first reading. How much of it
   // was real usage is unknown, so it stays out of the average and the days-left estimate.
-  const gap = sum(d.topUps.filter((u) => u.offBook && u.t > now - span && d.firstT !== null && d.firstT >= u.t),
-    (u) => Math.max(0, u.amount - d.firstBalance));
+  const offBook = d.topUps.filter((u) => u.offBook && u.t > now - span && d.firstT !== null && d.firstT >= u.t);
+  const gap = sum(offBook, (u) => Math.max(0, u.amount - d.firstBalance));
   const gone = r2(sum(inSpan, (s) => s.chargeFromBalance) + gap);
+  const topUpTotal = r2(sum(inSpan, (s) => s.topUp - s.cleared) + sum(offBook, (u) => u.amount));
+  const paidTotal = r2(sum(inSpan, (s) => s.topUp) + sum(offBook, (u) => u.paid));
+  const creditTotal = sum(inSpan, (s) => s.credit);
+  const usedInSpan = sum(inSpan, (s) => s.used);
+  // Money in and out: balance at the start + in − out = balance now. A payment made before
+  // monitoring started already counts the whole "to use" amount, so the start is 0 then.
+  const startBalance = offBook.length ? 0 : inSpan.length ? inSpan[0].prevBalance : (d.latest?.balance ?? 0);
+  const endBalance = d.latest?.balance ?? 0;
+  const pendingUsed = r2(usedInSpan - total); // deducted in the period but billed to a day not shown as known
+  const other = r2(startBalance + topUpTotal + creditTotal - usedInSpan - gone - endBalance);
   return {
     title, bars, total, gone, out: r2(total + gone),
     avg: withData.length ? r2(total / withData.length) : 0,
-    // "Topped up" = what was left to use after any negative balance was cleared. The cleared part
-    // isn't counted again: it pays off the charges, which are totalled from the drops below zero.
-    topUpTotal: sum(d.topUps.filter((u) => u.t > now - span), (u) => u.amount),
-    paidTotal: sum(d.topUps.filter((u) => u.t > now - span), (u) => u.paid),
-    unknownDays: bars.filter((b) => b.unknown).length,
+    topUpTotal, paidTotal, creditTotal, startBalance, endBalance, usedInSpan, pendingUsed, other,
     chargeTotal: sum(inSpan, (s) => s.charge),
-    creditTotal: sum(inSpan, (s) => s.credit),
+    unknownDays: bars.filter((b) => b.unknown).length,
+    pendingDays: bars.filter((b) => b.pending).length,
+    multiDay: bars.filter((b) => b.covers > 1),
     peak: withData.reduce((m, b) => (b.value > (m?.value ?? -1) ? b : m), null),
   };
 }

@@ -91,3 +91,17 @@ test("week total includes balance gone before a cut-off, and closes to the balan
   assert.equal(w.gone, 376);
   assert.equal(Math.round((w.topUpTotal + w.creditTotal - w.out) * 100) / 100, 362.00);
 });
+
+test("a morning update's usage belongs to the day before; today is pending", () => {
+  const rs = [["2026-12-23T12:00:00Z", 420], ["2026-12-24T00:00:30Z", 410], ["2026-12-24T12:00:00Z", 410], ["2026-12-25T00:00:30Z", 395], ["2026-12-25T09:00:00Z", 395]]
+    .map(([time, balance]) => ({ time, balance }));
+  const now = Date.parse("2026-12-25T10:00:00Z");
+  const d = derive({ timezone: "Europe/Istanbul", readings: rs }, now);
+  const w = period(d, "week", now);
+  const by = Object.fromEntries(w.bars.map((b) => [b.key, b]));
+  assert.equal(by["2026-12-23"].unknown, true);   // first monitored day
+  assert.equal(by["2026-12-24"].value, 15);       // taken off the morning of Dec 25
+  assert.equal(by["2026-12-25"].pending, true);   // not known until tomorrow
+  assert.equal(d.yesterday, 15);
+  assert.equal(w.other, 0);
+});
