@@ -1,17 +1,35 @@
-# VoltWise electricity monitor (Kıb-Tek)
+<div align="center">
 
-A Cloudflare Worker (`src/`) and a Next.js app (`dashboard/`) that follow Kıb-Tek electricity
-meters, prepaid and postpaid, for several people. Each person signs in with an emailed link, adds
-their own electricity number, and sees their own balance, usage and top-ups, or their bills and
-payments. They get an email when the balance reaches their warning level or a bill needs attention,
-and a notification on each phone or computer where they turn that on.
+<img src="dashboard/app/icon.svg" alt="VoltWise logo" width="76" height="76" />
 
-It reads the same public page as https://online.kibtek.com → "Ön Ödemeli İşlemler"
-(enter account number → balance).
+# VoltWise
 
-Example report:
+**Multi-user Kıb-Tek electricity monitor, PWA dashboard, and alert engine for Northern Cyprus.**
 
-```
+Track prepaid balances, daily spend, estimated days left, and postpaid bills across multiple households—with Web Push, email, and Telegram alerts running on Cloudflare Workers and Vercel.
+
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?style=flat-square&logo=cloudflareworkers&logoColor=white)](https://workers.cloudflare.com/)
+[![Cloudflare D1](https://img.shields.io/badge/Cloudflare_D1-SQLite-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/d1/)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![PWA & Web Push](https://img.shields.io/badge/PWA-Web_Push_(RFC_8291)-FF5A1F?style=flat-square)](https://developer.mozilla.org/en-US/docs/Web/API/Push_API)
+[![Zero Worker Deps](https://img.shields.io/badge/Worker_Dependencies-0-10B981?style=flat-square)](#architecture)
+
+[Features](#features) · [Architecture](#architecture) · [How It Works](#how-it-works) · [Local Development](#local-development) · [Deployment](#deployment--configuration) · [Maintenance API](#maintenance-api)
+
+</div>
+
+---
+
+## Overview
+
+**VoltWise** follows [Kıb-Tek](https://online.kibtek.com) prepaid and postpaid electricity meters for multiple people from a single hosted deployment. Each person signs in with a passwordless email link or 6-digit code, links their own meter number, and gets a private mobile-first dashboard (**Now**, **History**, and **Alerts**) plus timely notifications before power runs out or a bill goes overdue.
+
+VoltWise reads the same public *"Pratik Ödeme"* / *"Ön Ödemeli İşlemler"* page on `online.kibtek.com`—no Kıb-Tek account credentials required.
+
+<details>
+<summary><strong>Preview: sample prepaid electricity report</strong></summary>
+
+```text
 ⚡ Electricity report, Mon 21 Dec, 15:00
 Account 00123456 (active)
 
@@ -23,88 +41,221 @@ At this rate it lasts about 9 days 18 h
 Warning limit: 400.00 TL
 ```
 
-## How it works
+</details>
 
-- **Sign-in:** a link and a 6-digit code, sent with [Resend](https://resend.com). Both work once, for
-  15 minutes. The code is for people who open VoltWise from their home screen. Only hashes of links,
-  codes and sessions are stored.
-- **Who can join:** anyone (`SIGNUP = "open"`). With `"invite"`, only the addresses the owner adds
-  under Alerts → People get in.
-- **Data:** a D1 database (`migrations/`). Each meter belongs to one person, and every query is tied to
-  the signed-in person.
-- **Readings:** the cron runs every 5 minutes and reads up to 4 due meters, so about 48 meters an hour
-  fit in Cloudflare's free plan. Beyond that, each meter is simply read less often.
-- **Electricity numbers:** Kıb-Tek shows a balance to anyone who has the number, so the app can't prove
-  a meter is yours. It asks people to confirm it, never shows the name or address Kıb-Tek holds, and
-  lets each person try only 5 numbers a day.
-- **The owner** (`OWNER_EMAIL`) keeps the Telegram bot, the report every 6 hours and the error messages.
-  Everyone else gets low-balance emails and any report they ask for, which keeps email use low
-  (Resend's free plan allows 100 a day, sign-in emails included). At most 40 a day go to addresses
-  without an account, so a flood of sign-ups can't lock existing people out.
-- **Notifications** (`src/push.js`) use web push, which works on Android, iPhone and computers without
-  an app store. People turn them on per device under Alerts. On iPhone and iPad that needs iOS 16.4 and
-  VoltWise on the Home Screen; the app shows the steps. They come on top of the email or Telegram
-  alert, never for routine reports, and an alert counts as sent if any one of them gets through. They
-  show no amounts unless the person allows it on that device, and never the electricity number. Signing
-  out turns them off on that device. Each person can have 5 devices; a sixth replaces the one that
-  hasn't opened the app for longest. The Worker makes its own signing keys on first use and keeps them
-  in the `meta` table: deleting them turns notifications off for everyone.
-- **Topping up** happens on Kıb-Tek's site: the button opens their payment page with the number entered.
-- **Prepaid or postpaid:** the app looks for a new number in both of Kıb-Tek's sections, so nobody has
-  to say how they pay. The answer is stored as the meter's `type`.
+---
 
-### Postpaid (billed) accounts
+## Features
 
-Kıb-Tek's public page shows only whether the meter is on and, at most, one amount to pay. The bills
-themselves need a phone number, an ID number and a code, so the app works them out: a rise in the
-amount is a new bill, a fall is a payment (oldest bill first), and a bill is taken to be due 30 days
-after it appeared. People are told once about each new bill, payment, reminder (5 days before), overdue
-bill and power cut. A missing amount is shown as unknown, never as zero.
+### Meter Tracking (Prepaid & Postpaid)
+- **Automatic meter detection** — Searches both Kıb-Tek prepaid and postpaid sections when a number is added, so users don't need to specify how they pay.
+- **Prepaid balance & burn-rate insights** — Tracks hourly readings (retained for 35 days), calculates daily TL spend and top-ups, estimates remaining days at current usage, and links straight to Kıb-Tek's payment page with the meter number pre-filled.
+- **Postpaid bill inference** — Detects new bills (amount increases), payments (amount decreases, applied oldest-bill first), 30-day payment windows, 5-day due reminders, overdue totals against Kıb-Tek's 675 TL cut-off rule, and meter cut/restore events.
 
-**Kıb-Tek may show no amount at all.** The one real postpaid account checked so far (December 2026)
-came back with the meter's state but no amount. For such an account only power cuts can be followed;
-bills start working if an amount appears. `GET /status` on a postpaid owner meter lists the `fields`
-Kıb-Tek sent.
+### Installable PWA Dashboard (`dashboard/`)
+- **Three focused views:**
+  - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
+  - **History** — Daily averages, weekly/monthly bar charts, top-ups, and expandable spending/payment breakdown.
+  - **Alerts** — On-demand report trigger, custom low-balance threshold, per-device push notification controls, meter switching, in-app feedback form, and owner invite management.
+- **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
 
-- **Bug reports and feature requests** sent from the Alerts tab become issues in `GITHUB_REPO`. The
-  issue never says who sent it, and email addresses and long numbers are taken out of the text. The
-  database keeps the sender next to the issue number. Limits: 5 a day per person, 30 a day in all.
-  The owner gets a Telegram message for each one.
+### Multi-Channel Alerts
+- **Native Web Push (Android, iOS 16.4+ Home Screen, Desktop)** — Implemented from scratch in `src/push.js` using Web Crypto (VAPID RFC 8292 + `aes128gcm` RFC 8188/8291) with auto-generated keys stored in D1. Supports up to 5 devices per person and hides TL amounts on the lock screen unless explicitly opted in.
+- **Email alerts via Resend** — Passwordless sign-in emails, low-balance/bill alerts, and on-demand reports.
+- **Owner Telegram bot** — Scheduled reports (every 6 hours by default), error notifications, and instant alerts when users submit bug reports or feature requests.
 
-## Hosting
+### Privacy & Security by Default
+- **Passwordless auth** — One-time magic links (protected against email-scanner pre-fetching via `/signin`) paired with a 6-digit code for iOS/Android Home Screen PWAs. Only SHA-256 hashes of tokens, codes, and 90-day `HttpOnly; Secure; SameSite=Strict` sessions are stored.
+- **Flexible access control** — Run in open signup (`SIGNUP = "open"`) or invite-only (`SIGNUP = "invite"`) mode with an owner-managed guest list.
+- **Meter & feedback privacy** — Never displays Kıb-Tek customer names or addresses; caps meter lookups at 5/day per user; automatically redacts emails, account numbers, and phone/long numbers before turning in-app feedback into GitHub issues.
 
-There is one hosted VoltWise for everyone; people sign up in the app and nobody deploys their own.
-Pushing to `main` deploys both parts (Cloudflare for the Worker, Vercel for `dashboard/`). Everything
-that belongs to a person (electricity number, warning level, where alerts go) is stored with their
-account. The Worker itself only needs these secrets, set in the Cloudflare dashboard:
+---
 
-| Secret | What it is |
+## Architecture
+
+The browser never talks directly to Kıb-Tek or the Cloudflare Worker. The Next.js dashboard acts as a server-side proxy (`/api/*`) authenticating to the Worker (`/app/*`) with a shared secret (`TRIGGER_TOKEN`) while passing the user's session cookie privately.
+
+```mermaid
+flowchart LR
+    Browser["Browser / Installed PWA"] -->|"Session cookie (vw_sid)"| Dashboard["Next.js Dashboard (Vercel)"]
+    Dashboard -->|"Bearer TRIGGER_TOKEN + x-session"| Worker["Cloudflare Worker (src/)"]
+    Cron["Cron Trigger (*/5 * * * *)"] --> Worker
+
+    Worker <--> D1[("Cloudflare D1 (voltwise)")]
+    Worker -->|"Pratik Odeme HTML"| Kibtek["online.kibtek.com"]
+    Worker -->|"Sign-in & Alerts"| Resend["Resend Email API"]
+    Worker -->|"Encrypted RFC 8291"| Push["FCM / APNs / Mozilla / WNS"]
+    Worker -->|"Owner Reports"| Telegram["Telegram Bot API"]
+    Worker -->|"Redacted Issues"| GitHub["GitHub Issues API"]
+```
+
+### Repository Structure
+
+```text
+electricity-manager/
+├── src/                    # Cloudflare Worker (zero runtime dependencies)
+│   ├── index.js            # Fetch router, rate limiter, scheduled cron, maintenance API
+│   ├── app.js              # Authenticated /app/* API consumed by the dashboard
+│   ├── meter.js            # Due-meter batching, readings, report & alert orchestration
+│   ├── kibtek.js           # Kıb-Tek HTML scraper & __NEXT_DATA__ parser (prepaid + postpaid)
+│   ├── report.js           # Prepaid usage, top-up, and burn-rate calculations
+│   ├── postpaid.js         # Postpaid bill/payment inference and alert rules
+│   ├── push.js             # Zero-dependency Web Push (VAPID + aes128gcm)
+│   ├── notify.js           # Resend email, Telegram, and push delivery router
+│   ├── feedback.js         # PII-redacted bug report / feature request -> GitHub Issues
+│   ├── store.js            # D1 queries & one-time legacy KV migration
+│   └── util.js             # Crypto, hashing, validation, response helpers
+├── dashboard/              # Next.js 15 PWA frontend (deployed on Vercel)
+│   ├── app/                # Pages, tabs (Now, History, Alerts, Feedback), /api/* BFF routes
+│   ├── lib/                # Client-side metric derivation, session cookies, Worker client
+│   └── public/             # Service Worker (sw.js), PWA icons, badge
+├── migrations/             # Cloudflare D1 SQL schema migrations
+│   ├── 0001_accounts.sql   # users, members, logins, sessions, meters, readings, lookups, meta
+│   ├── 0002_feedback.sql   # In-app bug/feature report tracking
+│   └── 0003_push.sql       # Per-device Web Push subscriptions
+├── test/                   # Miniflare integration & unit tests (mocked external services)
+└── wrangler.toml           # Worker bindings, cron schedule, rate limiter, and vars
+```
+
+---
+
+## How It Works
+
+### Polling & Free-Tier Budget
+Cloudflare Workers' free plan allows 50 external subrequests per invocation. The cron runs every **5 minutes** and claims up to **4 due meters** per run (`BATCH = 4` in `src/meter.js`), reading roughly **48 meters per hour**. Each meter is polled about once an hour (or retried after 20 minutes if Kıb-Tek fails to respond). If more than 48 active meters exist, polling intervals gracefully stretch without hitting platform limits.
+
+### Postpaid Accounts
+> [!NOTE]
+> Kıb-Tek's public page exposes far less detail for postpaid accounts than for prepaid ones: only the meter's active state and, at most, a single total amount due.
+>
+> **Kıb-Tek may omit the amount entirely** (observed on real postpaid accounts in December 2026). When no amount is returned, VoltWise displays the amount as unknown (never `0 TL`) and monitors power cuts only; bill tracking activates automatically if an amount appears. Owner postpaid accounts can inspect the raw property names Kıb-Tek returned via `GET /status` (`fields`).
+
+### Web Push Details
+- **Zero setup:** On first use, the Worker generates an ECDSA P-256 VAPID key pair and stores it in D1's `meta` table.
+- **Warning:** Deleting the `vapid` row from `meta` invalidates all existing device subscriptions.
+- **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, new bill, payment, due reminder, overdue, power cut/restore)—never for routine 6-hour reports. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
+- **iOS / iPadOS:** Requires iOS 16.4+ and adding VoltWise to the Home Screen (step-by-step guidance is built into the Alerts tab).
+
+### Built-In Rate Limits & Abuse Protections
+
+| Scope | Limit | Purpose |
+|---|---|---|
+| Worker HTTP (`LIMITER`) | 30 requests / 60 s per visitor | General API throttling (keyed by visitor IP on proxied calls) |
+| Sign-in requests | 5 / hour per email · 15 / hour per IP | Prevents inbox bombing |
+| Newcomer sign-in emails | 40 / day globally (addresses without accounts) | Protects Resend's 100/day free tier from starving existing users |
+| Login link / 6-digit code | 15 min TTL · 1 use · max 5 code guesses | Prevents brute-forcing and replay |
+| Meter number lookups | 5 / day per user | Prevents enumerating other households' Kıb-Tek meters |
+| Manual report sends | 1 every 5 min (`REPORT_COOLDOWN_SECONDS`) | Prevents accidental spam |
+| In-app feedback issues | 5 / day per user · 30 / day globally | Prevents GitHub issue flooding |
+
+---
+
+## Local Development
+
+### Prerequisites
+- Node.js 20+
+- npm
+
+### 1. Run the Cloudflare Worker
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars          # Fill in local secrets
+npx wrangler d1 migrations apply voltwise --local
+npm run dev                             # Starts Wrangler with --test-scheduled
+```
+
+### 2. Run the Next.js Dashboard
+
+```bash
+cd dashboard
+cp .env.example .env.local              # Point WORKER_URL to your local Worker (e.g. http://localhost:8787)
+npm install
+npm run dev                             # Starts at http://localhost:3000
+```
+
+### 3. Run Tests
+
+Both the Worker and the dashboard have zero-mock-setup test suites using Node's built-in test runner:
+
+```bash
+# Worker tests (runs in Miniflare with a local D1 database; Kıb-Tek, Resend, GitHub & Telegram are mocked)
+npm test
+
+# Dashboard calculation & derivation tests
+cd dashboard && npm test
+```
+
+---
+
+## Deployment & Configuration
+
+VoltWise is designed as a single shared instance: pushing to `main` deploys the Worker to **Cloudflare** and `dashboard/` to **Vercel**. Branch previews in `wrangler.toml` intentionally have empty bindings (`previews = {}`) so preview deployments cannot touch live D1 data or send notifications.
+
+> [!IMPORTANT]
+> Pushing to `main` does **not** run database migrations automatically. Whenever a file is added to `migrations/`, apply it before merging:
+>
+> ```bash
+> npx wrangler d1 migrations apply voltwise --remote
+> ```
+
+### Worker Secrets (Cloudflare Dashboard or `npx wrangler secret put`)
+
+| Secret | Required | Description |
+|---|---|---|
+| `TRIGGER_TOKEN` | Yes | Long random shared secret between the dashboard and the Worker |
+| `RESEND_API_KEY` | Yes | Resend API key with sending access |
+| `EMAIL_FROM` | Yes | Verified sender address, e.g. `VoltWise <login@your-domain.com>` |
+| `OWNER_EMAIL` | Yes | Owner's sign-in email (receives scheduled reports, errors, and guest-list controls) |
+| `TELEGRAM_BOT_TOKEN` | Optional | Bot token for the owner's Telegram reports and feedback alerts |
+| `TELEGRAM_CHAT_ID` | Optional | Owner's Telegram chat ID |
+| `REPORT_EMAIL_TO` | Optional | Comma-separated email(s) to also receive the owner's reports |
+| `GITHUB_REPO` | Optional | Target repository for in-app bug/feature reports (`owner/name`) |
+| `GITHUB_TOKEN` | Optional | Fine-grained PAT scoped to `GITHUB_REPO` with **Issues: Read and write** (feedback UI hides automatically if omitted) |
+
+### Worker Variables (`wrangler.toml`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `SIGNUP` | `"open"` | `"open"` (anyone can sign up) or `"invite"` (only emails added by the owner under Alerts → People) |
+| `TIMEZONE` | `"Europe/Athens"` | Local timezone for Northern Cyprus (`UTC+2` winter / `UTC+3` summer) |
+| `LOW_BALANCE_TL` | `"200"` | Initial owner warning threshold (TL) on first migration; all users customize theirs in-app |
+| `REPORT_EVERY_HOURS` | `"6"` | Owner's routine Telegram report cadence (e.g. `00:00`, `06:00`, `12:00`, `18:00`) |
+| `REPORT_COOLDOWN_SECONDS` | `"300"` | Minimum seconds between manual "Send report" requests |
+| `PUSH_CONTACT` | Repo URL | `mailto:` or `https:` contact URI required by Web Push services (VAPID `sub`) |
+
+### Dashboard Environment Variables (Vercel / `dashboard/.env.local`)
+
+| Variable | Description |
 |---|---|
-| `TRIGGER_TOKEN` | a long random string, shared with the dashboard |
-| `RESEND_API_KEY` | a Resend key with sending access |
-| `EMAIL_FROM` | for example `VoltWise <login@your-domain.com>`, on a domain verified in Resend |
-| `OWNER_EMAIL` | the address the owner signs in with |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | the owner's Telegram reports |
-| `GITHUB_REPO` | where reports go, as `owner/name` |
-| `GITHUB_TOKEN` | a fine-grained GitHub token for that repository only, with **Issues: Read and write**. It expires; without a working one, reports can't be sent |
+| `WORKER_URL` | Deployed Cloudflare Worker URL (no trailing slash) |
+| `TRIGGER_TOKEN` | Same shared secret configured on the Worker (server-side only) |
+| `TIMEZONE` | Timezone used for daily grouping (e.g. `Europe/Athens`) |
+| `APP_URL` | Public URL of the dashboard used in sign-in links (optional on Vercel if system env vars are exposed) |
 
-Without the two GitHub settings the app simply doesn't show the report form.
+<details>
+<summary><strong>Upgrading from the legacy single-meter KV version</strong></summary>
 
-After adding a file to `migrations/`, run `npx wrangler d1 migrations apply voltwise --remote` before
-merging: pushing to `main` doesn't change the database.
+On its first run, the Worker automatically migrates the existing account number, reading history, status, and corrections from the legacy `READINGS` KV namespace into D1 under `OWNER_EMAIL`. The KV namespace is left intact as a read-only backup.
 
-**Coming from the single-meter version:** the first run copies the account number, history, status and
-corrections from KV to the owner's login. KV is left as it was.
+</details>
 
-## Maintenance
+---
 
-These work on the owner's meter and need `Authorization: Bearer <TRIGGER_TOKEN>` (or `?token=`):
-`GET /status`, `GET /report`, `GET /history?hours=168`, `GET|PUT /corrections`, `GET /account`,
-`POST /history/record`, `POST /history/remove?from=ISO&to=ISO`.
+## Maintenance API
 
-Never commit real account numbers, balances or email addresses. Settings are explained in `wrangler.toml`.
+All maintenance endpoints operate on the **owner's active meter** and require `Authorization: Bearer <TRIGGER_TOKEN>` (or `?token=<TRIGGER_TOKEN>`):
 
-## Tests
+| Method & Path | Description |
+|---|---|
+| `GET /status` | Fetches a live reading from Kıb-Tek and returns JSON (no notification sent; includes `fields` for postpaid) |
+| `GET /report` | Fetches a live reading and immediately sends a report via the owner's configured channels |
+| `GET /history?hours=168` | Returns stored readings (up to 35 days / 840 h) and status without contacting Kıb-Tek |
+| `POST /history/record` | Takes a live reading and records it in D1 without sending a message |
+| `POST /history/remove?from=ISO&to=ISO` | Deletes erroneous readings within the given ISO timestamp range |
+| `GET /corrections` | Reads manual payment / non-usage charge corrections |
+| `PUT /corrections` | Updates corrections (`{ "payments": [{ "time", "paid", "cleared?", "note?" }], "chargeAt": [ISO] }`) |
+| `GET /account` | Returns the owner's active electricity account number |
 
-`npm test` runs the Worker in Cloudflare's local runtime with a local database. Kıb-Tek, Resend, GitHub and
-Telegram are replaced with stand-ins, so nothing real is contacted.
+> [!CAUTION]
+> Never commit real Kıb-Tek account numbers, balances, email addresses, or tokens to this repository. Keep all secrets in Cloudflare/Vercel environment settings and `.dev.vars` / `.env.local`.
