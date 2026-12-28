@@ -1,3 +1,5 @@
+import { sendPush } from "./push.js";
+
 // Sends one email through Resend. Throws if Resend refuses it.
 export async function sendEmail(env, { to, subject, text, html }) {
   const from = env.EMAIL_FROM || env.REPORT_EMAIL_FROM;
@@ -29,7 +31,8 @@ export function channels(env, user) {
   return { telegram, email };
 }
 
-export async function notify(env, user, report) {
+// `push` also sends report.push to the person's own devices: for alerts, not for routine reports.
+export async function notify(env, user, report, { push = false } = {}) {
   const to = channels(env, user);
   const sent = [];
   const errors = [];
@@ -45,6 +48,14 @@ export async function notify(env, user, report) {
     try {
       await sendEmail(env, { to: to.email, subject: report.subject, text: report.text });
       sent.push("email");
+    } catch (e) { errors.push(String(e.message || e)); }
+  }
+
+  if (push) {
+    try {
+      const out = await sendPush(env, user, report.push);
+      if (out.sent) sent.push("push");
+      errors.push(...out.errors);
     } catch (e) { errors.push(String(e.message || e)); }
   }
 

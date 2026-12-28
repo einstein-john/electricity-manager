@@ -7,13 +7,14 @@ import { api } from "./api.js";
 import { useAction } from "./account.js";
 import { tl } from "./parts.js";
 
-export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSignOut, onReport }) {
+export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter, onSignOut, onReport }) {
   const [msg, setMsg] = useState(null);
   const send = useAction();
   const st = data.status || {};
   const postpaid = data.type === "postpaid";
   const { telegram } = data.channels;
   const where = telegram ? "on Telegram" : "by email";
+  const told = push.state === "on" ? `${where} and with a notification` : where; // alerts go to both
   const sendNow = () => { setMsg(null); send.run(async () => {
     const j = await api("POST", "send", {});
     if (!j.sent?.length) throw new Error(j.errors?.[0] || "Nothing was sent");
@@ -33,8 +34,9 @@ export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSig
 
       <div className="list" style={{ marginTop: 40 }}>
         {postpaid
-          ? <Item icon={<Gauge />} title="What we tell you" sub={data.due === null ? `Power cuts, ${where}. Bills too, if Kıb-Tek shows an amount` : `New bills, payments, due dates and power cuts, ${where}`} />
-          : <Limit limit={d.limit} where={where} onSaved={onChanged} />}
+          ? <Item icon={<Gauge />} title="What we tell you" sub={data.due === null ? `Power cuts, ${told}. Bills too, if Kıb-Tek shows an amount` : `New bills, payments, due dates and power cuts, ${told}`} />
+          : <Limit limit={d.limit} where={told} onSaved={onChanged} />}
+        <Notifications push={push} where={where} />
         <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid ? "Every 6 hours, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
@@ -56,6 +58,40 @@ const Item = ({ icon, title, sub, right }) => (
     <div className="grow"><div className="t">{title}</div>{sub && <div className="sub">{sub}</div>}</div>
     <div className="right">{right}</div></div>
 );
+
+const PUSH_TEXT = {
+  on: () => "On",
+  off: (where) => `Get alerts here too, as well as ${where}`,
+  error: () => "Couldn't check. Reload the page to try again",
+  blocked: () => "Blocked. Allow notifications for VoltWise in your phone or browser settings, then open the app again",
+  update: () => "Your iPhone or iPad needs iOS 16.4 or later for this",
+  unsupported: () => "This browser can't show notifications. Try Chrome, Edge or Firefox",
+  install: () => "On iPhone and iPad, VoltWise has to be on your Home Screen first",
+};
+
+// Per device: each phone or computer is turned on and off by itself.
+function Notifications({ push, where }) {
+  const { busy, error, run } = useAction();
+  const { state, amounts } = push;
+  if (!state) return null;
+  return (
+    <div className="push">
+      <Item icon={<Phone />} title="Notifications on this device" sub={PUSH_TEXT[state](where)}
+        right={state === "on" ? <button className="link" disabled={busy} onClick={() => run(push.turnOff)}>Turn off</button>
+          : state === "off" ? <button className="link" disabled={busy} onClick={() => run(push.turnOn)}>{busy ? "Turning on…" : "Turn on"}</button> : null} />
+      {state === "on" && <label className="check"><input type="checkbox" checked={amounts} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => push.showAmounts(on)); }} /><span>Show amounts in TL. Anyone who sees your locked screen could read them.</span></label>}
+      {state === "install" && (
+        <ol className="steps">
+          <li>In Safari, tap the Share button. On newer iPhones it's behind the ••• button.</li>
+          <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+          <li>Open VoltWise from your Home Screen and sign in with the 6-digit code from the email.</li>
+          <li>Come back to Alerts and tap <b>Turn on</b>.</li>
+        </ol>
+      )}
+      {error && <p className="form-err" role="alert">{error}</p>}
+    </div>
+  );
+}
 
 function Limit({ limit, where, onSaved }) {
   const [value, setValue] = useState(null); // null = not editing
@@ -112,6 +148,7 @@ function Guests() {
 const S = (p) => <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p} />;
 const BellFill = () => <svg width="56" height="56" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.7A6 6 0 0 1 18 10c0 5 2.5 7 2.5 7H3.5S6 15 6 10a6 6 0 0 1 4.5-5.8v-.7A1.5 1.5 0 0 1 12 2Zm-2.2 17h4.4a2.2 2.2 0 0 1-4.4 0Z" /></svg>;
 const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="M12 13V7" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="14" r="2" fill="var(--bg)" /></svg>;
+const Phone = () => <S><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></S>;
 const Clock = () => <S><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
 const Meter = () => <S><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M13 11l-3 4h4l-3 3" /></S>;
 const Bubble = () => <S><path d="M21 12a8 8 0 0 1-8 8H4l2-3.5A8 8 0 1 1 21 12Z" /><path d="M9 10h8M9 14h5" /></S>;

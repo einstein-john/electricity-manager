@@ -72,7 +72,15 @@ export function buildReport(reading, a, env, now = new Date()) {
     ? `Balance is at or below your warning limit of ${tl(threshold)}. Time to top up.`
     : `Warning limit: ${tl(threshold)}`);
 
-  return { text: lines.join("\n"), low, subject: `${low ? "⚠️ Low balance: " : "⚡ "}${tl(reading.balance)} on electricity` };
+  // For a lock screen: `body` has no amounts, `detail` is for people who chose to see them.
+  const push = {
+    title: "Your electricity balance is low",
+    body: "Time to top up. Tap to see your balance.",
+    detail: `${tl(reading.balance)} left. Your warning level is ${tl(threshold)}.`,
+    tag: "low",
+  };
+
+  return { text: lines.join("\n"), low, push, subject: `${low ? "⚠️ Low balance: " : "⚡ "}${tl(reading.balance)} on electricity` };
 }
 
 function fmtHours(h) {

@@ -92,5 +92,14 @@ export function buildPostpaidReport(reading, a, alerts, env, now = new Date()) {
   if (reading.due !== null && a.nextDueBy) lines.push(`Next due date: about ${day(a.nextDueBy)}`);
   if (a.overdue > 0) lines.push(`Overdue: ${tl(a.overdue)}. Kıb-Tek cuts the power when overdue bills pass ${tl(CUTOFF_TL)}.`);
 
-  return { text: lines.join("\n"), low, subject: `${low ? "⚠️ " : "⚡ "}Electricity bill${reading.due === null ? "" : `: ${tl(reading.due)} to pay`}` };
+  // For a lock screen: `body` has no amounts, `detail` is for people who chose to see them.
+  const plain = { bill: "New bill", payment: "Payment received", soon: "A bill is due soon", overdue: "A bill is overdue", cut: "The meter is no longer active", restored: "The meter is active again" };
+  const push = {
+    title: alerts.length === 1 ? plain[alerts[0].kind] : "Electricity update",
+    body: alerts.length === 1 ? "Tap to see the details." : `${[...new Set(alerts.map((x) => plain[x.kind]))].join(". ")}.`,
+    detail: `${alerts.map((x) => text[x.kind](x)).join(". ")}.`,
+    tag: "bill",
+  };
+
+  return { text: lines.join("\n"), low, push, subject: `${low ? "⚠️ " : "⚡ "}Electricity bill${reading.due === null ? "" : `: ${tl(reading.due)} to pay`}` };
 }

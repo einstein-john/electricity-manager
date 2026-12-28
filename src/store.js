@@ -120,6 +120,7 @@ export async function ensureOwner(env) {
       db.prepare("UPDATE users SET email = NULL WHERE email = ? AND is_owner = 0").bind(email),
       db.prepare("UPDATE users SET email = ? WHERE id = ?").bind(email, me.id),
       db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(me.id),
+      db.prepare("DELETE FROM push_devices WHERE user_id = ?").bind(me.id),
     ]);
   }
   ready = db;

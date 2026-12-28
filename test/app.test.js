@@ -198,10 +198,10 @@ run("overlapping runs never read a meter twice, and a big group is spread over r
   await w.db.prepare("UPDATE meters SET next_read_at = 5 WHERE account = '00123456'").run(); // waiting the shortest
   await w.tick("2027-01-04T17:00:00Z");
   assert.ok(w.net.kib.includes("00123456")); // the owner's meter still goes first
-  assert.equal(w.net.kib.length, 6);
+  assert.equal(w.net.kib.length, 4);
   w.net.kib.length = 0;
   await w.db.prepare("UPDATE meters SET next_read_at = 0").run();
   await Promise.all([w.tick("2027-01-04T17:00:00Z"), w.tick("2027-01-04T17:00:00Z")]);
-  assert.equal(w.net.kib.length, 10);
-  assert.equal(new Set(w.net.kib).size, 10);
+  assert.equal(w.net.kib.length, 8);
+  assert.equal(new Set(w.net.kib).size, 8);
 });

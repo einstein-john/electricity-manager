@@ -178,3 +178,11 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .fb-note { margin: 18px 0 0; font-size: 16px; line-height: 1.45; color: var(--soft); }
 .gate-links a.link { display: inline-flex; align-items: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Notifications on this device */
+.push { padding-bottom: 22px; border-bottom: 1.5px solid var(--line); }
+.push .item { padding-bottom: 0; border-bottom: 0; }
+.push .check, .push .form-err { margin-left: 46px; }
+.steps { margin: 16px 0 0 46px; padding-left: 22px; font-size: 17px; line-height: 1.45; color: var(--soft); }
+.steps li + li { margin-top: 8px; }
+.steps b { color: var(--fg); font-weight: 600; }

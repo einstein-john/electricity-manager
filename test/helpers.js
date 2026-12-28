@@ -15,7 +15,7 @@ export const billPage = (acc, { amount, status = 1 } = {}) =>
 const noAccount = `<script id="__NEXT_DATA__">{"page":"/","props":{"pageProps":{"sAccNoError":true}}}</script>`;
 
 export async function start({ kv = {}, vars = {}, port } = {}) {
-  const net = { balances: {}, bills: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200 };
+  const net = { balances: {}, bills: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200, pushes: [], pushStatus: {} };
   const files = readdirSync(`${root}src`).filter((f) => f.endsWith(".js") && f !== "index.js");
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [src("index.js"), ...files.map(src)],
@@ -25,7 +25,7 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
     ...(port ? { port } : {}),
     bindings: {
       TRIGGER_TOKEN: "secret", RESEND_API_KEY: "re_test", EMAIL_FROM: "VoltWise <login@example.com>", OWNER_EMAIL: "Owner@example.com",
-      TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1", TIMEZONE: "Europe/Athens", REPORT_EVERY_HOURS: "6", LOW_BALANCE_TL: "200", SIGNUP: "invite", ...vars,
+      TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1", TIMEZONE: "Europe/Athens", REPORT_EVERY_HOURS: "6", LOW_BALANCE_TL: "200", SIGNUP: "invite", PUSH_CONTACT: "https://app.example.com", ...vars,
     },
     outboundService: async (req) => {
       const u = new URL(req.url);
@@ -35,6 +35,10 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
         return Response.json({ number: net.issues.length, html_url: `https://github.com/x/y/issues/${net.issues.length}` }, { status: net.githubStatus });
       }
       if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}, { status: net.telegramStatus }); }
+      if (["fcm.googleapis.com", "web.push.apple.com"].includes(u.hostname)) {
+        net.pushes.push({ url: req.url, headers: Object.fromEntries(req.headers), body: Buffer.from(await req.arrayBuffer()) });
+        return new Response("", { status: net.pushStatus[req.url] || 201 });
+      }
       if (u.hostname !== "online.kibtek.com") throw new Error(`Unexpected request to ${u.hostname}`);
       const acc = new URLSearchParams(await req.text()).get("sAccNo");
       net.kib.push(acc);
