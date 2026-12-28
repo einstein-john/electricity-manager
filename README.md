@@ -42,6 +42,10 @@ Warning limit: 400.00 TL
   without an account, so a flood of sign-ups can't lock existing people out.
 - **Topping up** happens on Kıb-Tek's site: the button opens their payment page with the number entered.
 
+**Postpaid (billed) accounts** can't be added yet. The page reader, bill logic and screens are in
+`src/kibtek.js`, `src/postpaid.js` and `dashboard/app/postpaid.js`, waiting to be connected to each
+meter's `type`. They haven't been tried with a real postpaid account.
+
 ## Hosting
 
 There is one hosted VoltWise for everyone; people sign up in the app and nobody deploys their own.

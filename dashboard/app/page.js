@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive } from "../lib/derive.js";
 import Now from "./Now.js";
 import History from "./History.js";
+import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
 import { SignIn, MeterForm } from "./account.js";
 import { api } from "./api.js";
@@ -44,7 +45,9 @@ export default function Page() {
   };
 
   const d = useMemo(() => (data?.account ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
+  const postpaid = data?.type === "postpaid"; // no meter has this type yet
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
+  const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>;
 
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
@@ -62,8 +65,10 @@ export default function Page() {
       <main className="app">
         {error && <div className="err-box">Couldn't load data: {error}</div>}
         {!d && !error && <p className="updated">Loading…</p>}
-        {d && tab === "now" && <Now d={d} data={data} theme={theme} refresh={<button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>} />}
-        {d && tab === "history" && <History d={d} theme={theme} />}
+        {d && tab === "now" && !postpaid && <Now d={d} data={data} theme={theme} refresh={refresh} />}
+        {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
+        {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
+        {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
         {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} />}
       </main>
       <nav className="nav"><div className="nav-in">
