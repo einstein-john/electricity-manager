@@ -4,6 +4,17 @@
 import { period, fmtWhen, ago } from "../lib/derive.js";
 import { Days, tl, lasts } from "./parts.js";
 
+// Opens Kıb-Tek's own payment page in a new tab with the number already entered. It's the same
+// form their "Ön Ödemeli İşlemler" page sends; paying happens entirely on their site.
+function TopUp({ account }) {
+  return (
+    <form method="post" action="https://online.kibtek.com/?lang=en&t=prepaid" target="_blank" rel="noopener">
+      <input type="hidden" name="sAccNo" value={account} />
+      <button className="primary">Top up on Kıb-Tek</button>
+    </form>
+  );
+}
+
 export default function Now({ d, data, theme, refresh }) {
   const st = data.status || {};
   const bal = d.latest?.balance ?? null;
@@ -36,6 +47,7 @@ export default function Now({ d, data, theme, refresh }) {
             </p>
           </>
         )}
+        <TopUp account={data.account} />
       </section>
 
       {(st.lastError || down) && (
