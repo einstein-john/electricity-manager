@@ -22,6 +22,23 @@ const mark = {
   set: (email) => { try { localStorage.pushFor = email; } catch {} },
 };
 
+// Asks the browser for permission. Edge and Chrome often show no question, only a small bell in the
+// address bar, and answer nothing until it's clicked: `onQuiet` then lets the app say so. Allowing
+// it in the site settings counts too.
+async function askPermission(onQuiet) {
+  const timer = setTimeout(onQuiet, 2500);
+  let status, allowed;
+  try {
+    const answer = Notification.requestPermission(); // first, while it still counts as the tap
+    status = await navigator.permissions?.query({ name: "notifications" }).catch(() => null);
+    const changed = new Promise((done) => { allowed = () => status.state === "granted" && done("granted"); status?.addEventListener("change", allowed); });
+    return await Promise.race([answer, changed]);
+  } finally {
+    clearTimeout(timer);
+    status?.removeEventListener("change", allowed);
+  }
+}
+
 export async function dropSubscription() {
   try { await (await subscription())?.unsubscribe(); } catch {}
 }
@@ -30,6 +47,7 @@ export async function dropSubscription() {
 export function usePush(key, email) {
   const [state, setState] = useState(null);
   const [amounts, setAmounts] = useState(false);
+  const [quiet, setQuiet] = useState(false); // the browser is waiting for an answer the person may not see
 
   // Also run when the app opens: if someone else used this browser before, their alerts stop here.
   useEffect(() => {
@@ -53,9 +71,10 @@ export function usePush(key, email) {
 
   // The permission question has to come straight from the tap, so nothing may be awaited before it.
   const turnOn = useCallback(async () => {
-    const answer = await Notification.requestPermission();
+    let answer;
+    try { answer = await askPermission(() => setQuiet(true)); } finally { setQuiet(false); }
     if (answer === "denied") return setState("blocked");
-    if (answer !== "granted") throw new Error("Your browser needs your permission. Tap Turn on again and choose Allow.");
+    if (answer !== "granted") throw new Error("Your browser didn't get an Allow. Tap Turn on again and choose Allow, or allow notifications under the icon to the left of the web address.");
     let sub;
     try {
       await navigator.serviceWorker.register("/sw.js");
@@ -64,7 +83,7 @@ export function usePush(key, email) {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
     } catch (e) {
       console.error(e);
-      throw new Error("This browser couldn't turn notifications on. Try again, or use Chrome.");
+      throw new Error(`This browser couldn't turn notifications on. Close it completely, open it and try again. (${e.name}: ${e.message})`);
     }
     try {
       const { keys } = sub.toJSON();
@@ -85,5 +104,5 @@ export function usePush(key, email) {
     setState(r.on ? "on" : "off"); setAmounts(Boolean(r.amounts));
   }, []);
 
-  return { state, amounts, turnOn: () => once(turnOn), turnOff: () => once(turnOff), showAmounts: (on) => once(() => showAmounts(on)) };
+  return { state, amounts, quiet, turnOn: () => once(turnOn), turnOff: () => once(turnOff), showAmounts: (on) => once(() => showAmounts(on)) };
 }

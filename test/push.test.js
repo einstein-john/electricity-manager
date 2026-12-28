@@ -150,6 +150,8 @@ run("only real push services, and at most five devices", OPEN, async (w) => {
   assert.equal((await turnOn(w, s, { ...phone(FCM + "x"), p256dh: "AAAA" })).status, 400);
   assert.equal((await w.call("PUT", "/app/push", { body: {} })).status, 401);
   assert.equal(w.net.pushes.length, 0);
+  assert.equal((await turnOn(w, s, phone(`https://wns2-par02p.notify.windows.com/w/?token=${"BQYAAAB%2b".repeat(60)}%3d%3d`))).status, 200); // Edge on Windows
+  await w.db.prepare("DELETE FROM push_devices").run();
   for (let i = 0; i < 6; i++) await turnOn(w, s, phone(FCM + i));
   const { results } = await w.db.prepare("SELECT endpoint FROM push_devices ORDER BY endpoint").all();
   assert.deepEqual(results.map((r) => r.endpoint), [1, 2, 3, 4, 5].map((i) => FCM + i));
