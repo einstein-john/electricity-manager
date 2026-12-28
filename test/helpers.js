@@ -9,10 +9,13 @@ const schema = readdirSync(`${root}migrations`).sort().map((f) => readFileSync(`
 
 export const kibPage = (acc, balance, limit = 400) =>
   `<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"${acc}","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"${limit}","dPrepaidBalance":"${balance}"}}}}</script>`;
+// What Kıb-Tek's own page code reads for postpaid; not copied from a real postpaid account.
+export const billPage = (acc, { amount, status = 1 } = {}) =>
+  `<script id="__NEXT_DATA__">${JSON.stringify({ props: { pageProps: { account: { sAccNo: acc, sPrepaid: false, sCounterStatus: status }, amount } } })}</script>`;
 const noAccount = `<script id="__NEXT_DATA__">{"page":"/","props":{"pageProps":{"sAccNoError":true}}}</script>`;
 
 export async function start({ kv = {}, vars = {}, port } = {}) {
-  const net = { balances: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200 };
+  const net = { balances: {}, bills: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200 };
   const files = readdirSync(`${root}src`).filter((f) => f.endsWith(".js") && f !== "index.js");
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [src("index.js"), ...files.map(src)],
@@ -35,6 +38,7 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
       if (u.hostname !== "online.kibtek.com") throw new Error(`Unexpected request to ${u.hostname}`);
       const acc = new URLSearchParams(await req.text()).get("sAccNo");
       net.kib.push(acc);
+      if (u.searchParams.get("t") === "postpaid") return new Response(acc in net.bills ? billPage(acc, net.bills[acc]) : noAccount);
       return new Response(acc in net.balances ? kibPage(acc, net.balances[acc]) : noAccount);
     },
   }));

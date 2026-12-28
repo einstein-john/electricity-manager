@@ -1,9 +1,9 @@
-# VoltWise electricity monitor (Kıb-Tek prepaid)
+# VoltWise electricity monitor (Kıb-Tek)
 
-A Cloudflare Worker (`src/`) and a Next.js app (`dashboard/`) that follow Kıb-Tek prepaid
-electricity meters for several people. Each person signs in with an emailed link, adds their own
-electricity number, and sees their own balance, usage and top-ups. They get an email when the
-balance reaches their warning level.
+A Cloudflare Worker (`src/`) and a Next.js app (`dashboard/`) that follow Kıb-Tek electricity
+meters, prepaid and postpaid, for several people. Each person signs in with an emailed link, adds
+their own electricity number, and sees their own balance, usage and top-ups, or their bills and
+payments. They get an email when the balance reaches their warning level or a bill needs attention.
 
 It reads the same public page as https://online.kibtek.com → "Ön Ödemeli İşlemler"
 (enter account number → balance).
@@ -41,10 +41,19 @@ Warning limit: 400.00 TL
   (Resend's free plan allows 100 a day, sign-in emails included). At most 40 a day go to addresses
   without an account, so a flood of sign-ups can't lock existing people out.
 - **Topping up** happens on Kıb-Tek's site: the button opens their payment page with the number entered.
+- **Prepaid or postpaid:** each person chooses when they add their number, and it's stored as the
+  meter's `type`. The same number can be kept as both; their histories stay separate.
 
-**Postpaid (billed) accounts** can't be added yet. The page reader, bill logic and screens are in
-`src/kibtek.js`, `src/postpaid.js` and `dashboard/app/postpaid.js`, waiting to be connected to each
-meter's `type`. They haven't been tried with a real postpaid account.
+### Postpaid (billed) accounts
+
+Kıb-Tek's public page shows only whether the meter is on and, at most, one amount to pay. The bills
+themselves need a phone number, an ID number and a code, so the app works them out: a rise in the
+amount is a new bill, a fall is a payment (oldest bill first), and a bill is taken to be due 30 days
+after it appeared. People are told once about each new bill, payment, reminder (5 days before), overdue
+bill and power cut. A missing amount is shown as unknown, never as zero.
+
+**Not yet tried with a real postpaid account.** The page format comes from the code of Kıb-Tek's own
+payment page. `GET /status` on a postpaid owner meter lists the `fields` Kıb-Tek sent.
 
 - **Bug reports and feature requests** sent from the Alerts tab become issues in `GITHUB_REPO`. The
   issue never says who sent it, and email addresses and long numbers are taken out of the text. The

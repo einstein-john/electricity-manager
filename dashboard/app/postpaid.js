@@ -2,7 +2,7 @@
 
 // Screens for postpaid (billed) accounts. The Worker works out bills and payments; this only shows them.
 import { fmtWhen, ago } from "../lib/derive.js";
-import { Row, tl } from "./parts.js";
+import { PayLink, Row, tl } from "./parts.js";
 
 const day = (iso, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short" }).format(new Date(iso));
 
@@ -32,6 +32,7 @@ export function PostpaidNow({ data, tz, theme, refresh }) {
               <div className="track" role="meter" aria-label="Overdue bills against the cut-off limit" aria-valuemin={0} aria-valuemax={cutoffTl} aria-valuenow={Math.min(overdue, cutoffTl)} aria-valuetext={`${tl(overdue)} TL overdue, cut-off at ${cutoffTl} TL`}><div className={`fill ${overdue > 0 ? "low" : ""}`} style={{ width: `${Math.min(1, overdue / cutoffTl) * 100}%` }} /></div>
               <div className="track-meta"><span className={overdue > 0 ? "warn" : ""}>{tl(overdue)} overdue</span><span>Cut-off {cutoffTl}</span></div>
             </>}
+        {due !== 0 && <PayLink account={data.account} type="postpaid" />}
       </section>
 
       {open.length > 0 && <>

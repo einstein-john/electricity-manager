@@ -11,12 +11,13 @@ export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSig
   const [msg, setMsg] = useState(null);
   const send = useAction();
   const st = data.status || {};
+  const postpaid = data.type === "postpaid";
   const { telegram } = data.channels;
   const where = telegram ? "on Telegram" : "by email";
   const sendNow = () => { setMsg(null); send.run(async () => {
     const j = await api("POST", "send", {});
     if (!j.sent?.length) throw new Error(j.errors?.[0] || "Nothing was sent");
-    setMsg(`Sent. Balance ${tl(j.balance)} TL.`);
+    setMsg(postpaid ? "Sent." : `Sent. Balance ${tl(j.balance)} TL.`);
     onChanged();
   }); };
 
@@ -31,14 +32,16 @@ export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSig
       <p className={`hint ${send.error ? "err" : ""}`} aria-live="polite">{send.error || msg || `Tap to get a report now ${where}.`}</p>
 
       <div className="list" style={{ marginTop: 40 }}>
-        <Limit limit={d.limit} where={where} onSaved={onChanged} />
-        <Item icon={<Clock />} title="Last alert" sub="Low balance" right={fmtWhen(st.lastLowAlertAt, d.tz)} />
-        <Item icon={<Clock />} title="Last report" sub={telegram ? "Every 6 hours, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
+        {postpaid
+          ? <Item icon={<Gauge />} title="What we tell you" sub={`New bills, payments, due dates and power cuts, ${where}`} />
+          : <Limit limit={d.limit} where={where} onSaved={onChanged} />}
+        <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
+        <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid ? "Every 6 hours, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
       <h2>Account</h2>
       <div className="list">
-        <Item icon={<Meter />} title="Electricity number" sub={data.account} right={<button className="link" onClick={onChangeMeter}>Change</button>} />
+        <Item icon={<Meter />} title="Electricity number" sub={`${data.account}, ${postpaid ? "postpaid" : "prepaid"}`} right={<button className="link" onClick={onChangeMeter}>Change</button>} />
         <Item icon={<Person />} title="Signed in" sub={data.user.email} right={<button className="link" onClick={onSignOut}>Sign out</button>} />
         {onReport && <Item icon={<Bubble />} title="Help improve VoltWise" sub="Report a bug or request a feature" right={<button className="link" onClick={onReport}>Write</button>} />}
       </div>

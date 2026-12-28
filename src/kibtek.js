@@ -95,14 +95,14 @@ export function parsePostpaidPage(html) {
   const acc = props.account;
   if (!acc) {
     if (props.restricted) throw new Error("Kıb-Tek has closed this account to online payment; contact your district office");
-    if (props.sAccNoError) throw new Error("Kıb-Tek has no postpaid account with this number. If it's prepaid, set ACCOUNT_TYPE to prepaid");
-    throw new Error("Kıb-Tek page has no postpaid account data");
+    if (props.sAccNoError) throw new Error("Kıb-Tek has no postpaid account with this number.");
+    throw new Error(`Kıb-Tek page has no postpaid account data [sent: ${Object.keys(props).join(", ") || "nothing"}]`); // names only, never values
   }
-  if (acc.sPrepaid) throw new Error("Kıb-Tek says this account is prepaid. Set ACCOUNT_TYPE to prepaid");
+  if (acc.sPrepaid) throw new Error("Kıb-Tek says this account is prepaid.");
   return {
     accountNumber: acc.sAccNo,
     prepaid: false,
-    active: Number(acc.sCounterStatus) === 1,
+    active: acc.sCounterStatus === undefined || acc.sCounterStatus === null ? null : Number(acc.sCounterStatus) === 1,
     due: parseAmount(props.amount),
     fields: [...Object.keys(props), ...Object.keys(acc).map((k) => `account.${k}`)],
   };

@@ -5,7 +5,7 @@ import { feedbackReady, sendFeedback } from "./feedback.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
 import { activeMeter, setMeter } from "./store.js";
-import { history, sendReport } from "./meter.js";
+import { history, sendReport, skipOldAlerts } from "./meter.js";
 import { json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
 
 const LOGIN_TTL = 15 * 60e3;
@@ -52,7 +52,7 @@ export async function app(request, env, path) {
     if (wait) return json({ error: `A report was sent recently. Try again in ${Math.ceil(wait / 60)} min.` }, 429);
     try {
       const out = await sendReport(env, user, meter);
-      return json({ balance: out.reading.balance, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
+      return json({ balance: out.reading.balance, due: out.reading.due, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
     } catch (e) {
       console.error(e.message);
       return json({ error: "Kıb-Tek didn't answer. Try again in a few minutes." }, 502);
@@ -155,9 +155,11 @@ async function putMeter(env, user, body) {
   const db = env.DB, now = Date.now();
   const account = String(body.account ?? "").replace(/[\s*-]/g, "");
   if (!/^\d{4,12}$/.test(account)) return json({ error: "Enter the digits of your electricity number" }, 400);
+  const type = body.type ?? "prepaid";
+  if (type !== "prepaid" && type !== "postpaid") return json({ error: "Choose how you pay" }, 400);
   if (body.mine !== true) return json({ error: "Confirm that this is your meter" }, 400);
   const current = await activeMeter(db, user.id);
-  if (current?.account === account) return json({ ok: true });
+  if (current?.account === account && current.type === type) return json({ ok: true });
 
   const day = now - 24 * 3600e3;
   const counted = await db.prepare("INSERT INTO lookups (user_id, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM lookups WHERE user_id = ?1 AND t > ?3) < ?4").bind(user.id, now, day, LOOKUPS_PER_DAY).run();
@@ -166,12 +168,13 @@ async function putMeter(env, user, body) {
 
   let reading;
   try {
-    reading = await fetchAccount(account, { attempts: 2, delays: [1500] });
+    reading = await fetchAccount(account, { type, attempts: 2, delays: [1500] });
   } catch (e) {
     console.error(e.message);
-    return json({ error: "Kıb-Tek didn't find a prepaid meter with this number. Check it, or try again in a few minutes. Postpaid (billed) accounts don't work yet." }, 422);
+    return json({ error: `Kıb-Tek didn't find a ${type} account with this number. Check the number and how you pay, or try again in a few minutes.` }, 422);
   }
-  await setMeter(db, user.id, account, reading, now);
+  await setMeter(db, user.id, account, reading, now, type);
+  if (type === "postpaid") await skipOldAlerts(db, user, now);
   return json({ ok: true });
 }
 
