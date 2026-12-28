@@ -162,3 +162,13 @@ test("/corrections are stored in KV, validated, and returned with /history", asy
   assert.deepEqual(await (await worker.fetch(req("/corrections?token=secret"), env)).json(), c);
   assert.deepEqual((await (await worker.fetch(req("/history?token=secret"), env)).json()).corrections, c);
 });
+
+test("/account is stored in KV and used ahead of the ACCOUNT_NUMBER variable", async () => {
+  const READINGS = kv();
+  const env = { TRIGGER_TOKEN: "secret", READINGS, ACCOUNT_NUMBER: "00000001" };
+  const put = (body) => worker.fetch(new Request("https://w.dev/account?token=secret", { method: "PUT", body: JSON.stringify(body), headers: { "cf-connecting-ip": "1.2.3.4" } }), env);
+  assert.equal((await (await worker.fetch(req("/account?token=secret"), env)).json()).accountNumber, "00000001");
+  assert.equal((await put({ accountNumber: "x" })).status, 400);
+  assert.equal((await put({ accountNumber: "00123456" })).status, 200);
+  assert.equal((await (await worker.fetch(req("/history?token=secret"), env)).json()).account, "00123456");
+});
