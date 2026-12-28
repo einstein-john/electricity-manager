@@ -52,4 +52,5 @@ REPORT_COOLDOWN_SECONDS = "300"
 #   RESEND_API_KEY, EMAIL_FROM           -> sign-in emails, and alerts for everyone but the owner
 #   OWNER_EMAIL                          -> the login that gets the existing meter and the guest list
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID -> the owner's Telegram reports
+#   GITHUB_TOKEN, GITHUB_REPO            -> bug reports and feature requests become issues there
 #   REPORT_EMAIL_TO                      -> optional: also email the owner's reports here

@@ -5,14 +5,14 @@ import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 
 const root = new URL("..", import.meta.url).pathname;
 const src = (f) => ({ type: "ESModule", path: `${root}src/${f}`, contents: readFileSync(`${root}src/${f}`, "utf8") });
-const schema = readFileSync(`${root}migrations/0001_accounts.sql`, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+const schema = readdirSync(`${root}migrations`).sort().map((f) => readFileSync(`${root}migrations/${f}`, "utf8")).join("\n").replace(/--.*$/gm, "").split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
 
 export const kibPage = (acc, balance, limit = 400) =>
   `<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"${acc}","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"${limit}","dPrepaidBalance":"${balance}"}}}}</script>`;
 const noAccount = `<script id="__NEXT_DATA__">{"page":"/","props":{"pageProps":{"sAccNoError":true}}}</script>`;
 
 export async function start({ kv = {}, vars = {}, port } = {}) {
-  const net = { balances: {}, emails: [], telegram: [], kib: [], emailStatus: 200 };
+  const net = { balances: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200 };
   const files = readdirSync(`${root}src`).filter((f) => f.endsWith(".js") && f !== "index.js");
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [src("index.js"), ...files.map(src)],
@@ -27,7 +27,11 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
     outboundService: async (req) => {
       const u = new URL(req.url);
       if (u.hostname === "api.resend.com") { net.emails.push(await req.json()); return Response.json({}, { status: net.emailStatus }); }
-      if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}); }
+      if (u.hostname === "api.github.com") {
+        net.issues.push({ path: u.pathname, auth: req.headers.get("authorization"), ...(await req.json()) });
+        return Response.json({ number: net.issues.length, html_url: `https://github.com/x/y/issues/${net.issues.length}` }, { status: net.githubStatus });
+      }
+      if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}, { status: net.telegramStatus }); }
       if (u.hostname !== "online.kibtek.com") throw new Error(`Unexpected request to ${u.hostname}`);
       const acc = new URLSearchParams(await req.text()).get("sAccNo");
       net.kib.push(acc);

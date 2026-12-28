@@ -1,6 +1,7 @@
 // The API the dashboard calls for signed-in people (/app/*). Only the dashboard's server can
 // reach it: index.js has already checked the service token. The visitor's session comes in
 // x-session, and every query below is tied to that session's user.
+import { feedbackReady, sendFeedback } from "./feedback.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
 import { activeMeter, setMeter } from "./store.js";
@@ -30,13 +31,14 @@ export async function app(request, env, path) {
     return json({ ok: true });
   }
   if (route === "PUT /meter") return putMeter(env, user, body);
+  if (route === "POST /feedback") return sendFeedback(env, user, body);
   if (path === "/members" && user.is_owner) return members(request.method, env, body);
 
   const meter = await activeMeter(env.DB, user.id);
   if (route === "GET /data") {
     const to = channels(env, user);
     const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env) };
-    return json({ user: me, channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
+    return json({ user: me, feedback: feedbackReady(env), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
   }
   if (!meter) return json({ error: "Add your electricity number first" }, 409);
   if (route === "PUT /limit") {

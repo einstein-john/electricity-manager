@@ -10,6 +10,16 @@ export async function sendEmail(env, { to, subject, text, html }) {
   if (!r.ok) throw new Error(`Resend HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
+// Sends the owner a Telegram message. Throws if Telegram refuses it.
+export async function sendTelegram(env, text, { quiet = false } = {}) {
+  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_notification: quiet }),
+  });
+  if (!r.ok) throw new Error(`Telegram HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
 // Where a person's reports go. The owner keeps the Telegram bot (and REPORT_EMAIL_TO, if set);
 // everyone else gets email at the address they sign in with.
 export function channels(env, user) {
@@ -26,12 +36,7 @@ export async function notify(env, user, report) {
 
   if (to.telegram) {
     try {
-      const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: report.text, disable_notification: !report.low }),
-      });
-      if (!r.ok) throw new Error(`Telegram HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      await sendTelegram(env, report.text, { quiet: !report.low });
       sent.push("telegram");
     } catch (e) { errors.push(String(e.message || e)); }
   }
