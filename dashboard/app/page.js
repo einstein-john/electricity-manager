@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
+import History from "./History.js";
 
-const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
-const r2 = (n) => Math.round(n * 100) / 100;
 const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
 
 export default function Page() {
@@ -135,95 +134,6 @@ function Now({ d, data, theme, onRefresh, loading }) {
   );
 }
 
-// History: one headline (what you used), one money in/out summary that adds up to the balance,
-// the chart, then the per-day list and every payment/adjustment in one place.
-function History({ d, theme }) {
-  const [range, setRange] = useState("week");
-  const p = useMemo(() => period(d, range), [d, range]);
-  const [int, dec] = p.total.toFixed(2).split(".");
-  const knownDays = p.bars.filter((b) => b.value !== null).length;
-  const days = range === "day" ? [] : [...p.bars].filter((b) => b.value !== null || b.unknown || b.pending).reverse();
-  const span = range === "day" ? 24 : range === "week" ? 24 * 7 : 24 * 30;
-  const since = Date.now() - span * 3600e3;
-  const events = [
-    ...d.topUps.map((t) => ({ ...t, kind: "topup" })),
-    ...d.adjustments.map((a) => ({ ...a, t: Date.parse(a.time) })),
-  ].filter((e) => e.t > since).sort((a, b) => b.t - a.t);
-  const hasFlow = range !== "day" && (p.topUpTotal > 0 || p.creditTotal > 0 || p.gone > 0 || p.usedInSpan > 0);
-  const cleared = r2(p.paidTotal - p.topUpTotal);
-
-  return (
-    <>
-      <div className="top"><h1>History</h1>{theme}</div>
-      <div className="seg">
-        {["day", "week", "month"].map((r) => (
-          <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r[0].toUpperCase() + r.slice(1)}</button>
-        ))}
-      </div>
-
-      <section className="balance" style={{ marginTop: 40 }}>
-        <div className="label">Used · {p.title.toLowerCase()}</div>
-        <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
-        <div className="hero-sub">
-          {range === "day"
-            ? `${tl(p.avg)} TL / hour on average`
-            : knownDays ? `${tl(p.avg)} TL / day on average · ${knownDays} of ${p.bars.length} days known` : "No full days recorded yet"}
-        </div>
-      </section>
-
-      {hasFlow && (
-        <section className="flow">
-          <h2>Money in and out</h2>
-          {p.startBalance !== 0 && <div className="flow-row"><span>Balance at the start</span><b>{tl(p.startBalance)}</b></div>}
-          {p.topUpTotal > 0 && <div className="flow-row"><span>Topped up<small>{cleared > 0 ? `Paid ${tl(p.paidTotal)}, ${tl(cleared)} cleared negative balance` : "Paid"}</small></span><b className="pos">+{tl(p.topUpTotal)}</b></div>}
-          {p.creditTotal > 0 && <div className="flow-row"><span>Credits from Kıb-Tek<small>Not payments</small></span><b className="pos">+{tl(p.creditTotal)}</b></div>}
-          <div className="flow-row"><span>Used</span><b>−{tl(p.usedInSpan)}</b></div>
-          {p.gone > 0 && <div className="flow-row"><span>Gone before a cut-off<small>Usage or charges, split unknown</small></span><b>−{tl(p.gone)}</b></div>}
-          {Math.abs(p.other) >= 0.02 && <div className="flow-row"><span>Not matched<small>A reading may be missing</small></span><b>{p.other > 0 ? "−" : "+"}{tl(Math.abs(p.other))}</b></div>}
-          <div className="flow-row total"><span>Balance now</span><b>{tl(p.endBalance)} TL</b></div>
-        </section>
-      )}
-
-      <div className="row-head"><h2>{range === "day" ? "By hour" : "By day"}</h2><span>TL</span></div>
-      <BarChart bars={p.bars} highlight={1} labelEvery={range === "month" ? 5 : range === "day" ? 6 : 1} tall />
-      {range !== "day" && <DayNote p={p} />}
-
-      {days.length > 0 && (
-        <Collapsible title="Daily usage" summary={`${days.length} days`}>
-          {days.map((b) => (
-            <div className="item" key={b.key}>
-              <div className="grow t" style={{ fontWeight: 400 }}>{fmtDay(b.t, d.tz)}</div>
-              <div className={`right ${b.value === null ? "" : "strong"}`}>{b.pending ? "Shows tomorrow ~2 AM" : b.unknown ? "Unknown" : `${tl(b.value)} TL`}{b.covers > 1 && <div className="sub">covers {b.covers} days</div>}</div>
-            </div>
-          ))}
-        </Collapsible>
-      )}
-
-      <Collapsible title="Payments & adjustments" summary={events.length ? `${events.length}` : "None"}>
-        {events.length === 0 && <div className="item"><div className="sub">Nothing in this period</div></div>}
-        {events.map((e) => {
-          const pos = e.kind === "topup" || e.kind === "credit";
-          const title = e.kind === "topup" ? "Top-up" : e.kind === "credit" ? "Credit from Kıb-Tek" : "Kıb-Tek charge";
-          const detail = e.kind === "topup"
-            ? (e.cleared > 0 ? `Paid ${tl(e.paid)}, ${tl(e.cleared)} cleared negative balance` : null)
-            : e.kind === "charge" ? "Balance went negative / cut-off" : "Not a payment";
-          return (
-            <div className="item ev" key={e.kind + e.time}>
-              <div className="grow">
-                <div className="ev-top"><span className="t">{title}</span><span className={`amt ${pos ? "pos" : "neg"}`}>{pos ? "+" : "−"}{tl(Math.abs(e.amount))}</span></div>
-                {detail && <div className="sub">{detail}</div>}
-                {e.note && <div className="sub">{e.note}</div>}
-                <div className="sub">{fmtWhen(e.time, d.tz)}{e.balance !== null && e.balance !== undefined ? ` · balance ${tl(e.balance)}` : ""}</div>
-              </div>
-            </div>
-          );
-        })}
-      </Collapsible>
-    </>
-  );
-}
-
-
 function Alerts({ d, data, theme, onSent, onLock }) {
   const [state, setState] = useState({ busy: false, msg: null, err: false });
   const st = data.status || {};
@@ -331,7 +241,6 @@ function PinScreen({ onUnlock }) {
   );
 }
 
-// Section that starts collapsed so long lists don't take over the page. Remembers its state.
 // Explains the chart's markers. Kıb-Tek takes each day's usage off early the next morning.
 function DayNote({ p }) {
   const parts = ["Each bar is the day the electricity was used (Kıb-Tek takes it off at ~2 AM the next morning)."];
@@ -339,22 +248,6 @@ function DayNote({ p }) {
   if (p.unknownDays) parts.push("? = hidden by a credit or charge.");
   if (p.multiDay.length) parts.push(`A missed update means ${p.multiDay.map((b) => b.label).join(", ")} covers more than one day.`);
   return <div className="note">{parts.join(" ")}</div>;
-}
-
-function Collapsible({ title, summary, children }) {
-  const key = `vw_open_${title}`;
-  const [open, setOpen] = useState(false);
-  useEffect(() => { try { setOpen(localStorage[key] === "1"); } catch {} }, [key]);
-  const toggle = () => setOpen((o) => { try { localStorage[key] = o ? "0" : "1"; } catch {} return !o; });
-  return (
-    <section>
-      <button className="coll-head" onClick={toggle} aria-expanded={open}>
-        <h2>{title}</h2>
-        <span className="coll-sum">{summary}<span className={`chev ${open ? "up" : ""}`}><Chevron /></span></span>
-      </button>
-      {open && <div className="list">{children}</div>}
-    </section>
-  );
 }
 
 function Stat({ label, value, sub }) {
@@ -402,7 +295,6 @@ function niceMax(v) {
   return step * p;
 }
 const fmtTick = (t) => (t === 0 ? "0" : t >= 10 ? Math.round(t) : t >= 1 ? t.toFixed(1) : t.toFixed(2)).toString();
-const fmtDay = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short" }).format(new Date(t));
 
 function NavBtn({ id, tab, setTab, label, icon }) {
   return <button className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{icon}<span>{label}</span></button>;
@@ -430,5 +322,4 @@ const LockIcon = () => <S width="26" height="26"><rect x="4" y="11" width="16" h
 const Backspace = () => <S width="28" height="28"><path d="M21 5H8l-6 7 6 7h13a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" /><path d="m12 9 6 6M18 9l-6 6" /></S>;
 const Arrow = () => <S width="28" height="28" strokeWidth="2.5"><path d="M5 12h14M13 6l6 6-6 6" /></S>;
 const Minus = () => <S width="26" height="26" strokeWidth="2.5"><path d="M5 12h14" /></S>;
-const Chevron = () => <S width="20" height="20" strokeWidth="2.25"><path d="m6 9 6 6 6-6" /></S>;
 const Clock = () => <S width="26" height="26"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
