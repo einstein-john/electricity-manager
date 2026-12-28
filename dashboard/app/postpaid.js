@@ -29,7 +29,7 @@ export function PostpaidNow({ data, tz, theme, refresh }) {
           : <>
               <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
               <div className="hero-sub">{due === 0 ? "Nothing to pay" : data.nextDueBy ? `Next due date: about ${day(data.nextDueBy, tz)}` : overdue > 0 ? "All overdue" : "Due date not known"}</div>
-              <div className="track"><div className={`fill ${overdue > 0 ? "low" : ""}`} style={{ width: `${Math.min(1, overdue / cutoffTl) * 100}%` }} /></div>
+              <div className="track" role="meter" aria-label="Overdue bills against the cut-off limit" aria-valuemin={0} aria-valuemax={cutoffTl} aria-valuenow={Math.min(overdue, cutoffTl)} aria-valuetext={`${tl(overdue)} TL overdue, cut-off at ${cutoffTl} TL`}><div className={`fill ${overdue > 0 ? "low" : ""}`} style={{ width: `${Math.min(1, overdue / cutoffTl) * 100}%` }} /></div>
               <div className="track-meta"><span className={overdue > 0 ? "warn" : ""}>{tl(overdue)} overdue</span><span>Cut-off {cutoffTl}</span></div>
             </>}
       </section>
@@ -72,11 +72,11 @@ export function PostpaidHistory({ data, tz, theme }) {
       <div className="list">
         {events.length === 0 && <div className="item"><div className="sub">Nothing yet. New bills and payments show here when the amount to pay changes.</div></div>}
         {events.map((e) => {
-          const k = KIND[e.kind];
+          const k = KIND[e.kind] || { title: "Account update" };
           return (
             <div className="item ev" key={e.kind + e.time}>
               <div className="grow">
-                <div className="ev-top"><span className="t">{k.title}</span>{e.amount !== null && <span className={`amt ${k.cls}`}>{k.sign}{tl(e.amount)}</span>}</div>
+                <div className="ev-top"><span className="t">{k.title}</span>{e.amount !== null && <span className={`amt ${k.cls || ""}`}>{k.sign || ""}{tl(e.amount)}</span>}</div>
                 <div className="sub">{fmtWhen(e.time, tz)}</div>
               </div>
             </div>
