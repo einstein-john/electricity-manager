@@ -1,10 +1,11 @@
 import { round2 } from "./kibtek.js";
-import { CHARGE_AT } from "./corrections.js";
 
 export const KEEP_HOURS = 24 * 35; // ~a month of hourly readings plus margin (for the dashboard)
 
 // Adds a reading to the history and works out usage, top-ups and an estimate of time left.
-export function analyse(history, reading, now = Date.now()) {
+// `chargeAt`: reading times (ms) whose drop the user said was a Kıb-Tek charge, not usage.
+// They live in KV ("corrections"), not in the code.
+export function analyse(history, reading, now = Date.now(), chargeAt = []) {
   const readings = [...history, { t: now, b: reading.balance }]
     .filter((r) => now - r.t <= KEEP_HOURS * 3600e3)
     .sort((a, b) => a.t - b.t);
@@ -18,9 +19,9 @@ export function analyse(history, reading, now = Date.now()) {
     else topUp = round2(-diff);
   }
 
-  const used6h = usageSince(readings, now - 6 * 3600e3);
-  const used24h = usageSince(readings, now - 24 * 3600e3);
-  const used7d = usageSince(readings, now - 7 * 24 * 3600e3);
+  const used6h = usageSince(readings, now - 6 * 3600e3, chargeAt);
+  const used24h = usageSince(readings, now - 24 * 3600e3, chargeAt);
+  const used7d = usageSince(readings, now - 7 * 24 * 3600e3, chargeAt);
 
   // Average hourly burn over the last 24 h (falls back to whatever history we have).
   let hoursLeft = null;
@@ -34,12 +35,12 @@ export function analyse(history, reading, now = Date.now()) {
 
 // Sums balance drops between consecutive readings since `from`, ignoring rises. A drop that
 // ends below zero is Kıb-Tek's negative-balance (cut-off) charge, not usage, so it's skipped.
-function usageSince(readings, from) {
+function usageSince(readings, from, chargeAt = []) {
   const window = readings.filter((r) => r.t >= from);
   let used = 0;
   for (let i = 1; i < window.length; i++) {
     const d = window[i - 1].b - window[i].b;
-    if (d > 0 && window[i].b >= 0 && !CHARGE_AT.includes(window[i].t)) used += d;
+    if (d > 0 && window[i].b >= 0 && !chargeAt.includes(window[i].t)) used += d;
   }
   const hours = window.length > 1 ? (window[window.length - 1].t - window[0].t) / 3600e3 : 0;
   return { used: round2(used), hours: round2(hours) };

@@ -35,7 +35,8 @@ async function run(env, { send = true, save = true, now = new Date() } = {}) {
   const history = (env.READINGS && (await env.READINGS.get(historyKey(env), "json"))) || [];
   if (postpaid) return runPostpaid(env, { reading, history, prevStatus, auto, due, save, now });
 
-  const a = analyse(history, reading);
+  const corrections = await getCorrections(env);
+  const a = analyse(history, reading, Date.now(), corrections.chargeAt.map((t) => Date.parse(t)));
   if (save && env.READINGS) await env.READINGS.put(historyKey(env), JSON.stringify(a.readings));
 
   const report = buildReport(reading, a, env);
@@ -85,6 +86,8 @@ export default {
   //   GET /auth/unblock?ip=1.2.3.4 -> remove a block (or delete the "blocked:<ip>" key in KV)
   //   POST /history/remove?from=ISO&to=ISO -> delete bad readings in that window
   //   POST /history/record      -> take and store a reading now (no message)
+  //   GET /corrections          -> the user's private corrections (payments not seen as a rise,
+  //                                drops that were charges); PUT with a JSON body replaces them
   //   GET /history[?hours=168] -> stored hourly readings (up to 35 days) + status (no live call, cacheable)
   // Every request is rate limited per IP; /report also has a global cooldown so the
   // bot can't be used to spam you. Manual calls don't touch the hourly history.
@@ -97,11 +100,21 @@ export default {
       if (!success) return text("Too many requests", 429, { "retry-after": "60" });
     }
 
-    if (!["/report", "/status", "/history", "/history/remove", "/history/record"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
+    if (!["/report", "/status", "/history", "/history/remove", "/history/record", "/corrections"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
     if (!env.TRIGGER_TOKEN) return text("Disabled: set the TRIGGER_TOKEN secret to enable this endpoint", 403);
     if (!(await safeEqual(url.searchParams.get("token") || "", env.TRIGGER_TOKEN))) return text("Forbidden", 403);
 
     if (url.pathname.startsWith("/auth/")) return auth(request, env, url);
+
+    if (url.pathname === "/corrections") {
+      if (request.method === "GET") return Response.json(await getCorrections(env));
+      if (request.method !== "PUT") return text("Use GET or PUT", 405);
+      const body = await request.json().catch(() => null);
+      const clean = cleanCorrections(body);
+      if (!clean) return Response.json({ error: "Body must be {payments:[{time,paid,cleared?,note?}], chargeAt:[ISO]}" }, { status: 400 });
+      await env.READINGS.put(CORRECTIONS_KEY, JSON.stringify(clean));
+      return Response.json(clean);
+    }
 
     // Stored hourly readings only: one KV read, no call to Kıb-Tek.
     if (url.pathname === "/history") return history(env, url);
@@ -223,9 +236,9 @@ async function saveStatus(env, { ok, error, sent, low, manual = false, alerted }
 async function history(env, url) {
   if (isPostpaid(env)) return postpaidHistory(env);
   const hours = Math.min(Math.max(Number(url.searchParams.get("hours")) || 168, 1), KEEP_HOURS);
-  const [all, status] = env.READINGS
-    ? await Promise.all([env.READINGS.get(historyKey(env), "json"), env.READINGS.get(statusKey(env), "json")])
-    : [null, null];
+  const [all, status, corrections] = env.READINGS
+    ? await Promise.all([env.READINGS.get(historyKey(env), "json"), env.READINGS.get(statusKey(env), "json"), getCorrections(env)])
+    : [null, null, { payments: [], chargeAt: [] }];
   const since = Date.now() - hours * 3600e3;
   const readings = (all || []).filter((r) => r.t >= since).map((r) => ({ time: new Date(r.t).toISOString(), balance: r.b }));
   const latest = readings[readings.length - 1] || null;
@@ -237,6 +250,7 @@ async function history(env, url) {
       status: status || {},
       latest,
       readings,
+      corrections,
     },
     // Readings only change once an hour, so let callers cache for 5 minutes.
     { headers: { "cache-control": "private, max-age=300" } },
@@ -268,6 +282,25 @@ async function postpaidHistory(env) {
     },
     { headers: { "cache-control": "private, max-age=300" } },
   );
+}
+
+// The user's private corrections, kept in KV so they never end up in the repository.
+const CORRECTIONS_KEY = "corrections";
+async function getCorrections(env) {
+  const c = env.READINGS ? await env.READINGS.get(CORRECTIONS_KEY, "json") : null;
+  return cleanCorrections(c) || { payments: [], chargeAt: [] };
+}
+function cleanCorrections(c) {
+  if (!c || typeof c !== "object") return null;
+  const iso = (t) => typeof t === "string" && !Number.isNaN(Date.parse(t));
+  const payments = Array.isArray(c.payments) ? c.payments : [];
+  const chargeAt = Array.isArray(c.chargeAt) ? c.chargeAt : [];
+  if (!payments.every((p) => p && iso(p.time) && typeof p.paid === "number" && (p.cleared === undefined || typeof p.cleared === "number"))) return null;
+  if (!chargeAt.every(iso)) return null;
+  return {
+    payments: payments.map((p) => ({ time: p.time, paid: p.paid, cleared: p.cleared || 0, ...(typeof p.note === "string" ? { note: p.note.slice(0, 200) } : {}) })),
+    chargeAt,
+  };
 }
 
 function text(body, status = 200, headers = {}) {

@@ -151,3 +151,14 @@ test("a page for a different account is rejected and retried", async () => {
   globalThis.fetch = async () => new Response(page("00999999", 512.30));
   await assert.rejects(fetchAccount("00123456", { attempts: 2, delays: [0] }), /different account/);
 });
+
+test("/corrections are stored in KV, validated, and returned with /history", async () => {
+  const READINGS = kv();
+  const env = { TRIGGER_TOKEN: "secret", READINGS };
+  const put = (body) => worker.fetch(new Request("https://w.dev/corrections?token=secret", { method: "PUT", body: JSON.stringify(body), headers: { "cf-connecting-ip": "1.2.3.4" } }), env);
+  assert.equal((await put({ payments: [{ time: "nope", paid: 1 }] })).status, 400);
+  const c = { payments: [{ time: "2026-01-01T10:00:00Z", paid: 500, cleared: 100, note: "x" }], chargeAt: ["2026-01-02T03:00:00Z"] };
+  assert.equal((await put(c)).status, 200);
+  assert.deepEqual(await (await worker.fetch(req("/corrections?token=secret"), env)).json(), c);
+  assert.deepEqual((await (await worker.fetch(req("/history?token=secret"), env)).json()).corrections, c);
+});
