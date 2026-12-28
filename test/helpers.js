@@ -35,7 +35,7 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
         return Response.json({ number: net.issues.length, html_url: `https://github.com/x/y/issues/${net.issues.length}` }, { status: net.githubStatus });
       }
       if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}, { status: net.telegramStatus }); }
-      if (["fcm.googleapis.com", "web.push.apple.com"].includes(u.hostname)) {
+      if (["fcm.googleapis.com", "web.push.apple.com", "wns2-par02p.notify.windows.com"].includes(u.hostname)) {
         net.pushes.push({ url: req.url, headers: Object.fromEntries(req.headers), body: Buffer.from(await req.arrayBuffer()) });
         await net.onPush?.();
         return new Response("", { status: net.pushStatus[req.url] || 201 });

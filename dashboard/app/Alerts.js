@@ -63,7 +63,7 @@ const PUSH_TEXT = {
   on: () => "On",
   off: (where) => `Get alerts here too, as well as ${where}`,
   error: () => "Couldn't check. Reload the page to try again",
-  blocked: () => "Blocked. Allow notifications for VoltWise in your phone or browser settings, then open the app again",
+  blocked: () => "Blocked. On a computer, click the icon to the left of the web address and allow notifications. On a phone, allow them in its settings. Then open VoltWise again",
   update: () => "Your iPhone or iPad needs iOS 16.4 or later for this",
   unsupported: () => "This browser can't show notifications. Try Chrome, Edge or Firefox",
   install: () => "On iPhone and iPad, VoltWise has to be on your Home Screen first",
@@ -72,13 +72,14 @@ const PUSH_TEXT = {
 // Per device: each phone or computer is turned on and off by itself.
 function Notifications({ push, where }) {
   const { busy, error, run } = useAction();
-  const { state, amounts } = push;
+  const { state, amounts, quiet } = push;
   if (!state) return null;
   return (
     <div className="push">
       <Item icon={<Phone />} title="Notifications on this device" sub={PUSH_TEXT[state](where)}
         right={state === "on" ? <button className="link" disabled={busy} onClick={() => run(push.turnOff)}>Turn off</button>
-          : state === "off" ? <button className="link" disabled={busy} onClick={() => run(push.turnOn)}>{busy ? "Turning on…" : "Turn on"}</button> : null} />
+          : state === "off" ? <button className="link" disabled={busy} onClick={() => run(push.turnOn)}>{busy ? (quiet ? "Waiting…" : "Turning on…") : "Turn on"}</button> : null} />
+      {quiet && <p className="form-err" role="status">Your browser is waiting for your answer. If you don't see a question, click the bell in the address bar and choose <b>Allow</b>. No bell? Click the icon to the left of the web address and allow notifications there.</p>}
       {state === "on" && <label className="check"><input type="checkbox" checked={amounts} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => push.showAmounts(on)); }} /><span>Show amounts in TL. Anyone who sees your locked screen could read them.</span></label>}
       {state === "install" && (
         <ol className="steps">
