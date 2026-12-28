@@ -28,7 +28,9 @@ namespace_id = "1001"
 simple = { limit = 30, period = 60 }
 
 [vars]
-ACCOUNT_NUMBER = "00123456"
+# The Kıb-Tek account number is kept privately in KV, not here:
+#   curl -X PUT "https://<worker>/account?token=<TRIGGER_TOKEN>" --data '{"accountNumber":"..."}'
+# (an ACCOUNT_NUMBER variable set in the Cloudflare dashboard also works as a fallback).
 TIMEZONE = "Europe/Istanbul"   # Northern Cyprus local time
 # Extra alert when the balance falls below this (TL). Leave empty to use Kıb-Tek's own warning limit.
 LOW_BALANCE_TL = "200"
@@ -37,7 +39,7 @@ LOW_BALANCE_TL = "200"
 REPORT_EVERY_HOURS = "6"
 # Minimum seconds between manual /report calls (protects you from Telegram spam).
 REPORT_COOLDOWN_SECONDS = "300"
-# "prepaid" (balance) or "postpaid" (monthly bills). Must match the kind of account above.
+# "prepaid" (balance) or "postpaid" (monthly bills). Must match the account stored with /account.
 ACCOUNT_TYPE = "prepaid"
 
 # Secrets (set with `npx wrangler secret put NAME`, never put them here):

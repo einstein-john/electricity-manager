@@ -64,9 +64,9 @@ test("a hidden amount isn't a payment and stops reminders", () => {
 });
 
 test("hourly runs alert once per event, retry failed sends, and leave prepaid data alone", async () => {
-  const m = new Map([["history", "[1]"], ["status", "{}"]]);
+  const m = new Map([["history", "[1]"], ["status", "{}"], ["account", "00000001"]]);
   const READINGS = { get: async (k, t) => { const v = m.get(k) ?? null; return t === "json" && v ? JSON.parse(v) : v; }, put: async (k, v) => m.set(k, v) };
-  const env = { TIMEZONE: "Europe/Istanbul", TRIGGER_TOKEN: "s", READINGS, ACCOUNT_NUMBER: "00000001", ACCOUNT_TYPE: "postpaid", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" };
+  const env = { TIMEZONE: "Europe/Istanbul", TRIGGER_TOKEN: "s", READINGS, ACCOUNT_TYPE: "postpaid", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" };
   let amount = "0", status = 1, down = false;
   const msgs = [];
   globalThis.fetch = async (u, o) => {
@@ -84,6 +84,7 @@ test("hourly runs alert once per event, retry failed sends, and leave prepaid da
   await tick(32); assert.equal(msgs.length, 3); assert.match(msgs[2].text, /Overdue: 300.00 TL.*675/);
   amount = "0"; await tick(33); assert.equal(msgs.length, 4); assert.match(msgs[3].text, /Payment received/); assert.equal(msgs[3].disable_notification, true);
   status = -1; await tick(34); assert.match(msgs[4].text, /no longer active/);
+  assert.ok(m.has("postpaid:history:00000001"));
   assert.equal(m.get("history"), "[1]"); assert.equal(m.get("status"), "{}");
 
   const get = async (path) => (await worker.fetch(new Request(`https://w.dev${path}?token=s`), env)).json();
