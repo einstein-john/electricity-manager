@@ -4,6 +4,7 @@
 import { feedbackReady, sendFeedback } from "./feedback.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
+import { pushDevice, vapid } from "./push.js";
 import { activeMeter, setMeter } from "./store.js";
 import { history, sendReport, skipOldAlerts } from "./meter.js";
 import { json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
@@ -27,18 +28,22 @@ export async function app(request, env, path) {
   if (!user) return json({ error: "signed-out" }, 401);
 
   if (route === "POST /logout") {
-    await env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash),
+      env.DB.prepare("DELETE FROM push_devices WHERE session_hash = ?").bind(hash),
+    ]);
     return json({ ok: true });
   }
   if (route === "PUT /meter") return putMeter(env, user, body);
   if (route === "POST /feedback") return sendFeedback(env, user, body);
+  if (path === "/push") return pushDevice(env, user, hash, request.method, body);
   if (path === "/members" && user.is_owner) return members(request.method, env, body);
 
   const meter = await activeMeter(env.DB, user.id);
   if (route === "GET /data") {
     const to = channels(env, user);
     const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env) };
-    return json({ user: me, feedback: feedbackReady(env), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
+    return json({ user: me, feedback: feedbackReady(env), pushKey: (await vapid(env.DB)).publicKey, channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
   }
   if (!meter) return json({ error: "Add your electricity number first" }, 409);
   if (route === "PUT /limit") {
@@ -204,6 +209,7 @@ async function members(method, env, body) {
       await db.batch([
         db.prepare("DELETE FROM members WHERE email = ?").bind(email),
         db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
+        db.prepare("DELETE FROM push_devices WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("UPDATE meters SET active = 0 WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
       ]);
     }

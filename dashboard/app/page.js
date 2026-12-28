@@ -9,6 +9,7 @@ import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
 import { api } from "./api.js";
+import { dropSubscription, usePush } from "./push.js";
 
 export default function Page() {
   const [tab, setTab] = useState("now");
@@ -47,12 +48,14 @@ export default function Page() {
   };
 
   const d = useMemo(() => (data?.account ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
+  const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>;
 
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
+    await dropSubscription();
     setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
   };
 
@@ -73,7 +76,7 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
+        {d && tab === "alerts" && <Alerts d={d} data={data} push={push} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label="Now" icon={<Bolt />} />

@@ -10,7 +10,7 @@ keep_vars = true
 # previews get no storage, tokens or variables, so they can't touch the live data or send messages.
 previews = {}
 
-# Every 5 minutes: reads up to 6 meters that are due (see BATCH in src/meter.js). Each meter is
+# Every 5 minutes: reads up to 4 meters that are due (see BATCH in src/meter.js). Each meter is
 # read about once an hour, and again after 20 minutes if Kıb-Tek didn't answer.
 [triggers]
 crons = ["*/5 * * * *"]
@@ -46,6 +46,9 @@ LOW_BALANCE_TL = "200"
 REPORT_EVERY_HOURS = "6"
 # Minimum seconds between reports sent by hand.
 REPORT_COOLDOWN_SECONDS = "300"
+# Who the push services (Google, Apple, Mozilla, Microsoft) can contact about our notifications.
+# They require a web or mailto: address. The keys themselves are made by the Worker (src/push.js).
+PUSH_CONTACT = "https://github.com/einstein-john/electricity-manager"
 
 # Secrets (add them in the Cloudflare dashboard or with `npx wrangler secret put NAME`, never here):
 #   TRIGGER_TOKEN                        -> shared with the dashboard; nothing works without it

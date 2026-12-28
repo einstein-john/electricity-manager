@@ -3,7 +3,8 @@
 A Cloudflare Worker (`src/`) and a Next.js app (`dashboard/`) that follow Kıb-Tek electricity
 meters, prepaid and postpaid, for several people. Each person signs in with an emailed link, adds
 their own electricity number, and sees their own balance, usage and top-ups, or their bills and
-payments. They get an email when the balance reaches their warning level or a bill needs attention.
+payments. They get an email when the balance reaches their warning level or a bill needs attention,
+and a notification on each phone or computer where they turn that on.
 
 It reads the same public page as https://online.kibtek.com → "Ön Ödemeli İşlemler"
 (enter account number → balance).
@@ -31,7 +32,7 @@ Warning limit: 400.00 TL
   under Alerts → People get in.
 - **Data:** a D1 database (`migrations/`). Each meter belongs to one person, and every query is tied to
   the signed-in person.
-- **Readings:** the cron runs every 5 minutes and reads up to 6 due meters, so about 72 meters an hour
+- **Readings:** the cron runs every 5 minutes and reads up to 4 due meters, so about 48 meters an hour
   fit in Cloudflare's free plan. Beyond that, each meter is simply read less often.
 - **Electricity numbers:** Kıb-Tek shows a balance to anyone who has the number, so the app can't prove
   a meter is yours. It asks people to confirm it, never shows the name or address Kıb-Tek holds, and
@@ -40,6 +41,14 @@ Warning limit: 400.00 TL
   Everyone else gets low-balance emails and any report they ask for, which keeps email use low
   (Resend's free plan allows 100 a day, sign-in emails included). At most 40 a day go to addresses
   without an account, so a flood of sign-ups can't lock existing people out.
+- **Notifications** (`src/push.js`) use web push, which works on Android, iPhone and computers without
+  an app store. People turn them on per device under Alerts. On iPhone and iPad that needs iOS 16.4 and
+  VoltWise on the Home Screen; the app shows the steps. They come on top of the email or Telegram
+  alert, never for routine reports, and an alert counts as sent if any one of them gets through. They
+  show no amounts unless the person allows it on that device, and never the electricity number. Signing
+  out turns them off on that device. Each person can have 5 devices; a sixth replaces the one that
+  hasn't opened the app for longest. The Worker makes its own signing keys on first use and keeps them
+  in the `meta` table: deleting them turns notifications off for everyone.
 - **Topping up** happens on Kıb-Tek's site: the button opens their payment page with the number entered.
 - **Prepaid or postpaid:** the app looks for a new number in both of Kıb-Tek's sections, so nobody has
   to say how they pay. The answer is stored as the meter's `type`.

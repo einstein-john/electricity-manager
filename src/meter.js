@@ -6,8 +6,9 @@ import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAle
 import { activeMeter, addReading, claimDue, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
 
 // Cloudflare's free plan allows 50 outside requests per run. A meter needs 2, up to 6 with
-// retries, plus a message or two, so 6 meters every 5 minutes (72 an hour) always fits.
-export const BATCH = 6;
+// retries, plus one message (two for the owner) and up to 5 devices to notify (MAX_DEVICES), so
+// 4 meters every 5 minutes (48 an hour) always fits.
+export const BATCH = 4;
 const RETRY = 20 * 60e3;
 
 export async function readDue(env, now) {
@@ -51,7 +52,7 @@ async function readMeter(env, user, meter, now) {
   const low = reading.balance <= limitFor(meter, reading);
   const alertDue = low && !st.lastLow;
   let sent = [], errors = [];
-  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, meter, reading, now)));
+  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, meter, reading, now), { push: alertDue }));
   if (errors.length) console.error(errors.join("\n"));
   await saveStatus(db, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null, warningLimit: reading.warningLimit,
@@ -73,7 +74,7 @@ async function tellPostpaid(env, user, meter, reading, now) {
   const seen = st.alerted || [];
   const fresh = postpaidAlerts(a, now).filter((x) => !seen.includes(x.key));
   const r = buildPostpaidReport(reading, a, fresh, env, new Date(now));
-  const { sent, errors } = fresh.length ? await notify(env, user, r) : { sent: [], errors: [] };
+  const { sent, errors } = fresh.length ? await notify(env, user, r, { push: true }) : { sent: [], errors: [] };
   if (errors.length) console.error(errors.join("\n"));
   // Sent alerts stay marked while their reading is kept, even if Kıb-Tek hides the amount for a
   // while. Ones that couldn't be sent stay unmarked, so the next reading tries again.
