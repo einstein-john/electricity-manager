@@ -1,5 +1,5 @@
 // Notifications on this device: what the browser supports, and turning them on and off.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
 const bytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -14,6 +14,13 @@ function obstacle() {
 }
 
 const subscription = async () => (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription();
+
+// Whose notifications this browser gets. Kept here so that when someone else signs in, the last
+// person's can be stopped even if VoltWise can't be reached.
+const mark = {
+  get: () => { try { return localStorage.pushFor; } catch { return null; } },
+  set: (email) => { try { localStorage.pushFor = email; } catch {} },
+};
 
 export async function dropSubscription() {
   try { await (await subscription())?.unsubscribe(); } catch {}
@@ -31,13 +38,18 @@ export function usePush(key, email) {
     (async () => {
       const no = obstacle();
       if (no) return current && setState(no);
-      const sub = await subscription();
+      let sub = await subscription();
+      if (sub && mark.get() !== email) { await sub.unsubscribe(); sub = null; }
       const r = sub ? await api("POST", "push", { endpoint: sub.endpoint }) : { on: false };
       if (sub && !r.on) await sub.unsubscribe();
       if (current) { setState(r.on ? "on" : "off"); setAmounts(Boolean(r.amounts)); }
     })().catch(() => current && setState("error"));
     return () => { current = false; };
   }, [key, email]);
+
+  // A second tap, also after leaving the tab and coming back, joins the one still running.
+  const running = useRef(null);
+  const once = (fn) => (running.current ??= fn().finally(() => { running.current = null; }));
 
   // The permission question has to come straight from the tap, so nothing may be awaited before it.
   const turnOn = useCallback(async () => {
@@ -57,9 +69,9 @@ export function usePush(key, email) {
     try {
       const { keys } = sub.toJSON();
       const r = await api("PUT", "push", { endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth });
-      setAmounts(r.amounts); setState("on");
+      mark.set(email); setAmounts(r.amounts); setState("on");
     } catch (e) { await sub.unsubscribe(); throw e; }
-  }, [key]);
+  }, [key, email]);
 
   const turnOff = useCallback(async () => {
     const sub = await subscription();
@@ -73,5 +85,5 @@ export function usePush(key, email) {
     setState(r.on ? "on" : "off"); setAmounts(Boolean(r.amounts));
   }, []);
 
-  return { state, amounts, turnOn, turnOff, showAmounts };
+  return { state, amounts, turnOn: () => once(turnOn), turnOff: () => once(turnOff), showAmounts: (on) => once(() => showAmounts(on)) };
 }

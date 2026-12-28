@@ -156,4 +156,12 @@ run("only real push services, and at most five devices", OPEN, async (w) => {
   w.net.pushStatus[FCM + "bad"] = 403;
   assert.equal((await turnOn(w, s, phone(FCM + "bad"))).status, 502); // a first notification that fails means it stays off
   assert.equal((await w.call("POST", "/app/push", { session: s, body: { endpoint: FCM + "bad" } })).on, false);
+  assert.equal((await w.db.prepare("SELECT COUNT(*) AS n FROM push_devices").first()).n, 5); // and pushes nobody out
+});
+
+run("signing out while a device is being turned on leaves it off", OPEN, async (w) => {
+  const s = await w.signIn("a@example.com");
+  w.net.onPush = () => w.db.prepare("DELETE FROM sessions").run();
+  assert.equal((await turnOn(w, s, phone(FCM + "late"))).status, 401);
+  assert.equal((await w.db.prepare("SELECT COUNT(*) AS n FROM push_devices").first()).n, 0);
 });

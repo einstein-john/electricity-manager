@@ -97,7 +97,7 @@ export async function sendPush(env, user, message) {
 }
 
 // /app/push, for the signed-in person's current device:
-//   PUT    {endpoint, p256dh, auth, amounts} -> turn on, and send a first notification to prove it works
+//   PUT    {endpoint, p256dh, auth, amounts} -> send a first notification, and turn on if that works
 //   POST   {endpoint, amounts?}              -> is this device on for me? Optionally change `amounts`
 //   DELETE {endpoint}                        -> turn off
 export async function pushDevice(env, user, session, method, body) {
@@ -109,7 +109,7 @@ export async function pushDevice(env, user, session, method, body) {
   }
   if (method === "POST") {
     const amounts = typeof body.amounts === "boolean" ? Number(body.amounts) : null;
-    const row = await db.prepare("UPDATE push_devices SET seen_at = ?, session_hash = ?, amounts = COALESCE(?, amounts) WHERE endpoint = ? AND user_id = ? RETURNING amounts")
+    const row = await db.prepare("UPDATE push_devices SET seen_at = ?1, session_hash = ?2, amounts = COALESCE(?3, amounts) WHERE endpoint = ?4 AND user_id = ?5 AND EXISTS (SELECT 1 FROM sessions WHERE hash = ?2) RETURNING amounts")
       .bind(now, session, amounts, endpoint, user.id).first();
     return json({ on: Boolean(row), amounts: Boolean(row?.amounts) });
   }
@@ -117,21 +117,24 @@ export async function pushDevice(env, user, session, method, body) {
 
   const device = { endpoint, p256dh: String(body.p256dh ?? ""), auth: String(body.auth ?? ""), amounts: body.amounts === true ? 1 : 0 };
   if (!(await validDevice(device))) return json({ error: "This browser's notifications aren't supported" }, 400);
-  await db.batch([
+  try {
+    await sendTo(env, device, await vapid(db), { title: "Notifications are on", body: "VoltWise will tell you here when something needs your attention.", tag: "voltwise" });
+  } catch (e) {
+    console.error(e.message);
+    return json({ error: "The first notification couldn't be sent, so they're still off. Try again in a few minutes." }, 502);
+  }
+  // Saved only once it works, so a failed try never pushes out a working device. The session is
+  // checked again here in case the person signed out or was removed in the meantime.
+  const [saved] = await db.batch([
     // The same browser may have been used by someone else before: the device always moves to whoever turned it on last.
-    db.prepare("INSERT OR REPLACE INTO push_devices (endpoint, user_id, session_hash, p256dh, auth, amounts, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    db.prepare(`INSERT OR REPLACE INTO push_devices (endpoint, user_id, session_hash, p256dh, auth, amounts, seen_at)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM sessions WHERE hash = ?3 AND user_id = ?2)`)
       .bind(endpoint, user.id, session, device.p256dh, device.auth, device.amounts, now),
     // Over the limit, the devices that haven't opened the app for longest make room.
     db.prepare("DELETE FROM push_devices WHERE user_id = ?1 AND endpoint NOT IN (SELECT endpoint FROM push_devices WHERE user_id = ?1 ORDER BY seen_at DESC, rowid DESC LIMIT ?2)")
       .bind(user.id, MAX_DEVICES),
   ]);
-  try {
-    await sendTo(env, device, await vapid(db), { title: "Notifications are on", body: "VoltWise will tell you here when something needs your attention.", tag: "voltwise" });
-  } catch (e) {
-    console.error(e.message);
-    await db.prepare("DELETE FROM push_devices WHERE endpoint = ?").bind(endpoint).run();
-    return json({ error: "The first notification couldn't be sent, so they're still off. Try again in a few minutes." }, 502);
-  }
+  if (!saved.meta.changes) return json({ error: "signed-out" }, 401);
   return json({ on: true, amounts: Boolean(device.amounts) });
 }
 
