@@ -28,7 +28,7 @@ export function PostpaidNow({ data, tz, theme, refresh }) {
           ? <><div className="big">–</div><div className="hero-sub">Kıb-Tek isn't showing an amount for this account.{data.lastDue !== null ? ` The last one was ${tl(data.lastDue)} TL.` : ""}</div></>
           : <>
               <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
-              <div className="hero-sub">{due === 0 ? "Nothing to pay" : data.nextDueBy ? `Next due date: about ${day(data.nextDueBy, tz)}` : overdue > 0 ? "All overdue" : "Due date not known"}</div>
+              <div className="hero-sub">{due === 0 ? "Nothing to pay" : data.nextDueBy ? `Next due date: about ${day(data.nextDueBy, tz)}` : overdue >= due ? "All overdue" : overdue > 0 ? "Part overdue, the rest has no known due date" : "Due date not known"}</div>
               <div className="track" role="meter" aria-label="Overdue bills against the cut-off limit" aria-valuemin={0} aria-valuemax={cutoffTl} aria-valuenow={Math.min(overdue, cutoffTl)} aria-valuetext={`${tl(overdue)} TL overdue, cut-off at ${cutoffTl} TL`}><div className={`fill ${overdue > 0 ? "low" : ""}`} style={{ width: `${Math.min(1, overdue / cutoffTl) * 100}%` }} /></div>
               <div className="track-meta"><span className={overdue > 0 ? "warn" : ""}>{tl(overdue)} overdue</span><span>Cut-off {cutoffTl}</span></div>
             </>}

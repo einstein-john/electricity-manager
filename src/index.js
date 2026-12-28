@@ -15,6 +15,7 @@ const statusKey = async (env) => (isPostpaid(env) ? `postpaid:status:${await acc
 // send: true (always), false (never) or "auto" (cron: every REPORT_EVERY_HOURS hours, plus
 // right away the first time the balance drops to the limit or the meter can't be read).
 async function run(env, { send = true, save = true, now = new Date() } = {}) {
+  env = await bindAccount(env);
   const auto = send === "auto" || send === "auto-quiet";
   const prevStatus = auto && env.READINGS ? (await env.READINGS.get(await statusKey(env), "json")) || {} : {};
   const postpaid = isPostpaid(env);
@@ -59,9 +60,11 @@ async function runPostpaid(env, { reading, history, prevStatus, auto, due, save,
   const result = due || fresh.length ? await notify(env, report) : { sent: [], errors: [] };
   if (result.errors.length) console.error(result.errors.join("\n"));
   // Alerts that couldn't be delivered stay unmarked, so the next run tries again.
-  const alerted = auto ? all.map((x) => x.key).filter((k) => seen.includes(k) || result.sent.length) : undefined;
+  // Sent ones stay marked while their reading is kept, even if Kıb-Tek hides the amount for a while.
+  const kept = seen.filter((k) => readings.some((r) => k.endsWith(`:${r.t}`)));
+  const alerted = auto ? [...kept, ...(result.sent.length ? fresh.map((x) => x.key) : [])] : undefined;
   if (save || result.sent.length || result.errors.length) {
-    await saveStatus(env, { ok: true, error: result.errors[0] || null, sent: result.sent, low: report.low, manual: !save, alerted });
+    await saveStatus(env, { ok: true, error: result.errors[0] || null, sent: result.sent, low: report.low, manual: !save, alerted, alert: fresh.length > 0 });
   }
   return { reading, report: report.text, ...result };
 }
@@ -139,9 +142,10 @@ export default {
       }
       const from = Date.parse(url.searchParams.get("from")), to = Date.parse(url.searchParams.get("to"));
       if (!from || !to || to < from) return Response.json({ error: "?from=ISO&to=ISO required" }, { status: 400 });
-      const all = (await env.READINGS.get(await historyKey(env), "json")) || [];
+      const key = await historyKey(env);
+      const all = (await env.READINGS.get(key, "json")) || [];
       const keep = all.filter((r) => r.t < from || r.t > to);
-      await env.READINGS.put(await historyKey(env), JSON.stringify(keep));
+      await env.READINGS.put(key, JSON.stringify(keep));
       return Response.json({ removed: all.length - keep.length, remaining: keep.length });
     }
 
@@ -232,13 +236,14 @@ async function auth(request, env, url) {
 }
 
 // Small status record for the dashboard: last run, last message sent, last low-balance alert.
-async function saveStatus(env, { ok, error, sent, low, manual = false, alerted }) {
+async function saveStatus(env, { ok, error, sent, low, manual = false, alerted, alert = false }) {
   if (!env.READINGS) return;
   const prev = (await env.READINGS.get(await statusKey(env), "json")) || {};
   const now = new Date().toISOString();
   const next = { ...prev, lastRunAt: manual ? prev.lastRunAt : now, lastOk: ok, lastError: error || null };
   if (!manual) next.lastLow = low;
   if (alerted) next.alerted = alerted;
+  if (alert && sent.length) next.lastAlertAt = now;
   if (sent.length) next.lastSent = { at: now, channels: sent, low, manual };
   if (low && sent.length) next.lastLowAlertAt = now;
   await env.READINGS.put(await statusKey(env), JSON.stringify(next));
@@ -269,6 +274,7 @@ async function history(env, url) {
 }
 
 async function postpaidHistory(env) {
+  env = await bindAccount(env);
   const [all, status] = env.READINGS
     ? await Promise.all([env.READINGS.get(await historyKey(env), "json"), env.READINGS.get(await statusKey(env), "json")])
     : [null, null];
@@ -298,7 +304,12 @@ async function postpaidHistory(env) {
 // The account number: KV first (private), then an ACCOUNT_NUMBER variable if one is set.
 const ACCOUNT_KEY = "account";
 async function accountNumber(env) {
-  return (env.READINGS && (await env.READINGS.get(ACCOUNT_KEY))) || env.ACCOUNT_NUMBER || "";
+  return env.boundAccount ?? ((env.READINGS && (await env.READINGS.get(ACCOUNT_KEY))) || env.ACCOUNT_NUMBER || "");
+}
+// Fixes the account for one whole operation, so changing it with PUT /account halfway through
+// can't put one account's reading into another account's history.
+async function bindAccount(env) {
+  return { ...env, boundAccount: await accountNumber(env) };
 }
 
 // The user's private corrections, kept in KV so they never end up in the repository.

@@ -17,7 +17,10 @@ export function addReading(history, reading, now) {
   const last = history[history.length - 1];
   const changed = !last || last.active !== reading.active || last.due !== reading.due;
   if (!changed) return history;
-  return [...history, { t: now, due: reading.due, active: reading.active }].filter((r, i, all) => i === all.length - 1 || now - r.t <= KEEP_DAYS * DAY);
+  // Readings are only stored on a change, so the last known amount may be older than KEEP_DAYS.
+  // Keep it as the starting point, or the next rise wouldn't be seen as a new bill.
+  const start = history.findLastIndex((r) => r.due !== null && now - r.t > KEEP_DAYS * DAY);
+  return [...history.slice(Math.max(start, 0)), { t: now, due: reading.due, active: reading.active }];
 }
 
 // A rise in the amount is a new bill and a fall is a payment, which pays the oldest bill first.

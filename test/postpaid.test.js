@@ -95,3 +95,39 @@ test("hourly runs alert once per event, retry failed sends, and leave prepaid da
   const s = await get("/status");
   assert.equal(s.due, 0); assert.ok(s.fields.includes("amount"));
 });
+
+test("a rise after years without a change is still a new bill", () => {
+  const h = addReading(build([[0, 0]]), { due: 300, active: true }, T0 + 731 * DAY);
+  const a = analysePostpaid(h, T0 + 731 * DAY);
+  assert.deepEqual(a.events.map((e) => e.kind), ["bill"]);
+  assert.notEqual(a.open[0].dueBy, null);
+});
+
+const setup = (account) => {
+  const m = new Map([["account", account]]);
+  const READINGS = { get: async (k, t) => { const v = m.get(k) ?? null; return t === "json" && v ? JSON.parse(v) : v; }, put: async (k, v) => m.set(k, v) };
+  const env = { TRIGGER_TOKEN: "s", READINGS, ACCOUNT_TYPE: "postpaid", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" };
+  const tick = async (d) => { const p = []; await worker.scheduled({ scheduledTime: T0 + d * DAY }, env, { waitUntil: (x) => p.push(x) }); await Promise.all(p); };
+  return { m, tick };
+};
+
+test("changing the account during a read never mixes histories", async () => {
+  const { m, tick } = setup("00000001");
+  globalThis.fetch = async () => { m.set("account", "00000002"); return new Response(page("300")); };
+  await tick(0);
+  assert.equal(JSON.parse(m.get("postpaid:history:00000001")).length, 1);
+  assert.ok(m.has("postpaid:status:00000001"));
+  assert.ok(!m.has("postpaid:history:00000002") && !m.has("postpaid:status:00000002"));
+});
+
+test("a reminder isn't repeated after the amount was hidden for a while; every alert is dated", async () => {
+  const { m, tick } = setup("00000001");
+  let amount = "0", status = -1, sent = 0;
+  globalThis.fetch = async (u) => (String(u).includes("telegram") ? (sent++, new Response("{}")) : new Response(page(amount, status)));
+  const lastAlert = () => JSON.parse(m.get("postpaid:status:00000001")).lastAlertAt;
+  await tick(0); assert.equal(lastAlert(), undefined);
+  status = 1; await tick(0.5); assert.equal(sent, 1); assert.ok(lastAlert()); // active again
+  amount = "300"; await tick(1); await tick(27); assert.equal(sent, 3); // new bill, due soon
+  amount = undefined; await tick(27.5);
+  amount = "300"; await tick(28); assert.equal(sent, 3);
+});

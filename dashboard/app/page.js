@@ -264,7 +264,7 @@ function Alerts({ d, data, theme, onSent, onLock }) {
           <div className="right strong">{(postpaid ? data.cutoffTl : d.limit) ?? "–"}</div></div>
         <div className="item"><span className="ic"><Clock /></span>
           <div className="grow"><div className="t">Last alert</div><div className="sub">{postpaid ? "Bill or meter notice" : "Low balance notice"}</div></div>
-          <div className="right">{fmtWhen(st.lastLowAlertAt, d.tz)}</div></div>
+          <div className="right">{fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)}</div></div>
         <div className="item"><span className="ic"><Clock /></span>
           <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : postpaid ? "When something changes" : "Every 6 hours"}</div></div>
           <div className="right">{fmtWhen(st.lastSent?.at, d.tz)}</div></div>
