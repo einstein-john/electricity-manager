@@ -7,7 +7,7 @@ import { api } from "./api.js";
 import { useAction } from "./account.js";
 import { tl } from "./parts.js";
 
-export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSignOut }) {
+export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSignOut, onReport }) {
   const [msg, setMsg] = useState(null);
   const send = useAction();
   const st = data.status || {};
@@ -40,6 +40,7 @@ export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSig
       <div className="list">
         <Item icon={<Meter />} title="Electricity number" sub={data.account} right={<button className="link" onClick={onChangeMeter}>Change</button>} />
         <Item icon={<Person />} title="Signed in" sub={data.user.email} right={<button className="link" onClick={onSignOut}>Sign out</button>} />
+        {onReport && <Item icon={<Bubble />} title="Help improve VoltWise" sub="Report a bug or request a feature" right={<button className="link" onClick={onReport}>Write</button>} />}
       </div>
 
       {data.user.owner && data.user.inviteOnly && <Guests />}
@@ -110,4 +111,5 @@ const BellFill = () => <svg width="56" height="56" viewBox="0 0 24 24" fill="#ff
 const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="M12 13V7" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="14" r="2" fill="var(--bg)" /></svg>;
 const Clock = () => <S><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
 const Meter = () => <S><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M13 11l-3 4h4l-3 3" /></S>;
+const Bubble = () => <S><path d="M21 12a8 8 0 0 1-8 8H4l2-3.5A8 8 0 1 1 21 12Z" /><path d="M9 10h8M9 14h5" /></S>;
 const Person = () => <S><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></S>;
