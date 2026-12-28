@@ -88,8 +88,8 @@ export function parseAccountPage(html) {
 }
 
 // Postpaid pages have no balance. Kıb-Tek's own page only reads `account` and an optional `amount`
-// (its "Amount" box), so `due` is null when there's no amount. Not yet checked against a real
-// postpaid account: `fields` lists the names the page sent (never the values) to make that easy.
+// (its "Amount" box), so `due` is null when there's no amount. The one real postpaid account checked
+// so far (December 2026) had no `amount`. `fields` lists the names the page sent, never the values.
 export function parsePostpaidPage(html) {
   const props = pageData(html)?.props?.pageProps || {};
   const acc = props.account;

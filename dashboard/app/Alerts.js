@@ -33,7 +33,7 @@ export default function Alerts({ d, data, theme, onChanged, onChangeMeter, onSig
 
       <div className="list" style={{ marginTop: 40 }}>
         {postpaid
-          ? <Item icon={<Gauge />} title="What we tell you" sub={`New bills, payments, due dates and power cuts, ${where}`} />
+          ? <Item icon={<Gauge />} title="What we tell you" sub={data.due === null ? `Power cuts, ${where}. Bills too, if Kıb-Tek shows an amount` : `New bills, payments, due dates and power cuts, ${where}`} />
           : <Limit limit={d.limit} where={where} onSaved={onChanged} />}
         <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid ? "Every 6 hours, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />

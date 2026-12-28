@@ -96,11 +96,6 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .check { display: flex; gap: 14px; align-items: flex-start; margin-top: 22px; font-size: 17px; line-height: 1.45; cursor: pointer; }
 .check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--accent); }
 .form-err { margin: 14px 0 0; font-size: 16px; line-height: 1.45; color: var(--fg); padding-left: 12px; border-left: 3px solid var(--accent); }
-.choice { border: 0; margin: 0 0 28px; padding: 0; }
-.choice legend { padding: 0; font-size: 16px; font-weight: 500; }
-.choice .check { margin-top: 14px; }
-.choice b, .choice small { display: block; }
-.choice small { font-size: 16px; color: var(--soft); }
 .gate-links { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 20px; }
 .gate-links button, .link { min-height: 44px; font-size: 17px; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
 .item .right .strong { display: block; color: var(--fg); font-size: 20px; font-weight: 500; white-space: nowrap; }

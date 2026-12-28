@@ -60,7 +60,7 @@ export default function Page() {
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || changing)) {
-    return <MeterForm current={data.account} currentType={data.type} onDone={async () => { await load(); setChanging(false); go("now"); }}
+    return <MeterForm current={data.account} onDone={async () => { await load(); setChanging(false); go("now"); }}
       onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
   }
 
