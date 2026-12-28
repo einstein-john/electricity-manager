@@ -3,12 +3,14 @@
 // History tab, written for someone who knows nothing about the account: one answer first
 // ("you use about X a day"), then a chart, and everything detailed behind a tap.
 import { useMemo, useState } from "react";
-import { period, billedDay, fmtLeft, fmtWhen } from "../lib/derive.js";
+import { period, billedDay, fmtWhen } from "../lib/derive.js";
 
 const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
 const r2 = (n) => Math.round(n * 100) / 100;
 const fmtDay = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short" }).format(new Date(t));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// Same rounding as the Now page: hours below two days, days above.
+const lasts = (days) => (days < 2 ? plural(Math.round(days * 24), "hour") : plural(Math.round(days), "day"));
 
 export default function History({ d, theme }) {
   const [range, setRange] = useState("week");
@@ -24,6 +26,9 @@ export default function History({ d, theme }) {
     ...d.topUps.map((t) => ({ ...t, kind: "topup" })),
     ...d.adjustments.map((a) => ({ ...a, t: Date.parse(a.time) })),
   ].filter((e) => e.t > since).sort((a, b) => b.t - a.t);
+  // A month's bars are too thin to tap precisely, so arrows step through the days that have something to say.
+  const stops = p.bars.filter((b) => b.value !== null || b.unknown || b.pending);
+  const at = stops.findIndex((b) => b.key === picked);
   const pick = (r) => { setRange(r); setPicked(null); };
 
   return (
@@ -45,7 +50,7 @@ export default function History({ d, theme }) {
         ) : <p className="hx-lead">No full day recorded yet. Your first daily figure shows up the morning after.</p>}
         {bal !== null && (
           <p className="hx-left">
-            <b>{tl(bal)} TL</b> {bal < 0 ? "on the meter. That means money is owed." : p.avg > 0 ? <>left on the meter, enough for <b>about {fmtLeft((bal / p.avg) * 24).replace("~", "").replace(/(\d+)([dh])/, (_, n, u) => plural(+n, u === "d" ? "day" : "hour"))}</b></> : "left on the meter"}
+            <b>{tl(bal)} TL</b> {bal < 0 ? "on the meter. That means money is owed." : p.avg > 0 ? <>left on the meter, enough for <b>about {lasts(bal / p.avg)}</b></> : "left on the meter"}
           </p>
         )}
       </section>
@@ -53,7 +58,13 @@ export default function History({ d, theme }) {
       <h2>Each day</h2>
       <DayChart bars={p.bars} picked={picked} onPick={(k) => setPicked(k === picked ? null : k)} month={range === "month"} />
       <div className="hx-detail" aria-live="polite">
-        {day ? <><b>{fmtDay(day.t, d.tz)}</b><span>{explain(day, d, p)}</span></> : <span>Tap a day to see more.</span>}
+        <div>{day ? <><b>{fmtDay(day.t, d.tz)}</b><span>{explain(day, d, p)}</span></> : <span>{range === "month" ? "Use the arrows to look at each day." : "Tap a day to see more."}</span>}</div>
+        {range === "month" && stops.length > 0 && (
+          <div className="hx-step">
+            <button aria-label="Earlier day" disabled={at === 0} onClick={() => setPicked(stops[at < 0 ? stops.length - 1 : at - 1].key)}><Arrow flip /></button>
+            <button aria-label="Later day" disabled={at < 0 || at === stops.length - 1} onClick={() => setPicked(stops[at + 1].key)}><Arrow /></button>
+          </div>
+        )}
       </div>
 
       <div className="hx-more">
@@ -146,6 +157,8 @@ function DayChart({ bars, picked, onPick, month }) {
     </>
   );
 }
+
+const Arrow = ({ flip }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={flip ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} /></svg>;
 
 function Row({ label, sub, value, total }) {
   return <div className={`hx-row ${total ? "total" : ""}`}><div><div>{label}</div>{sub && <small>{sub}</small>}</div>{value && <b>{value}</b>}</div>;
