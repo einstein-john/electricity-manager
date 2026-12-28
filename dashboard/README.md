@@ -1,7 +1,7 @@
 # VoltWise dashboard (Vercel)
 
 Next.js dashboard for the electricity Worker, built from the VoltWise designs in UX Pilot:
-**Now** (balance, last hour, today, time left, last 24 h chart), **History** (daily average, a bar per
+**Now** (balance, how long it lasts, yesterday, last 7 days), **History** (daily average, a bar per
 day for the week or month, and the money details behind a tap) and **Alerts** (send a Telegram report now, limit, last alert).
 
 It never scrapes Kıb-Tek itself. It reads the Worker's stored hourly readings (`/history`),

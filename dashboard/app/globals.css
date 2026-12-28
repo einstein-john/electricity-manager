@@ -54,12 +54,6 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
 .accent { color: var(--accent); }
 
-.chart { position: relative; margin-top: 12px; }
-.chart svg { width: 100%; display: block; overflow: visible; }
-.chart text { fill: var(--muted); font-size: 11px; }
-.chart .grid { stroke: var(--line); }
-.mini { display: flex; justify-content: space-between; margin-top: 18px; font-size: 18px; color: var(--muted); }
-.mini b { color: var(--fg); }
 .updated { text-align: center; color: var(--muted); margin-top: 48px; font-size: 17px; }
 
 .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; padding: 6px; margin-top: 28px; }
@@ -105,7 +99,6 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 
 .chev { display: grid; place-items: center; transition: transform .15s; }
 .chev.up { transform: rotate(180deg); }
-.chart text.unk { font-size: 13px; font-weight: 600; fill: var(--muted, #888); }
 .note { font-size: 12px; color: var(--muted, #888); margin-top: 6px; text-align: center; }
 
 /* History (hx-): one answer, one chart, details behind a tap */
@@ -152,3 +145,12 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .hx-step button { width: 48px; height: 48px; border: 1.5px solid var(--line); border-radius: 50%; display: grid; place-items: center; }
 .hx-step button:disabled { opacity: .35; cursor: default; }
 .hx-step button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Now */
+.stats .label { color: var(--soft); font-size: 18px; }
+.stats .v { font-size: 28px; }
+.stats .v small { font-size: 18px; font-weight: 600; color: var(--muted); }
+.now-problem { margin-top: 32px; padding: 16px 18px; border: 1.5px solid var(--accent); border-radius: 14px; font-size: 17px; line-height: 1.45; }
+.now-problem b, .now-problem span, .now-problem small { display: block; }
+.now-problem span { color: var(--soft); }
+.now-problem small { margin-top: 6px; font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
