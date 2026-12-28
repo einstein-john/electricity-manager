@@ -14,9 +14,9 @@ async function run(env, { send = true, save = true, now = new Date() } = {}) {
 
   let reading;
   try {
-    reading = await fetchAccount(env.ACCOUNT_NUMBER);
+    reading = await fetchAccount(await accountNumber(env));
   } catch (e) {
-    const report = { text: `❌ Electricity monitor could not read account ${env.ACCOUNT_NUMBER}:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
+    const report = { text: `❌ Electricity monitor could not read your account:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
     const sendErr = due || (auto && prevStatus.lastOk !== false);
     const result = sendErr ? await notify(env, report) : null;
     if (save) await saveStatus(env, { ok: false, error: e.message, sent: result?.sent || [], low: Boolean(prevStatus.lastLow) });
@@ -70,11 +70,22 @@ export default {
       if (!success) return text("Too many requests", 429, { "retry-after": "60" });
     }
 
-    if (!["/report", "/status", "/history", "/history/remove", "/history/record", "/corrections"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
+    if (!["/report", "/status", "/history", "/history/remove", "/history/record", "/corrections", "/account"].includes(url.pathname) && !url.pathname.startsWith("/auth/")) return text("Not found", 404);
     if (!env.TRIGGER_TOKEN) return text("Disabled: set the TRIGGER_TOKEN secret to enable this endpoint", 403);
     if (!(await safeEqual(url.searchParams.get("token") || "", env.TRIGGER_TOKEN))) return text("Forbidden", 403);
 
     if (url.pathname.startsWith("/auth/")) return auth(request, env, url);
+
+    // The Kıb-Tek account number lives in KV, not in the repo. PUT {"accountNumber": "..."} sets it.
+    if (url.pathname === "/account") {
+      if (request.method === "GET") return Response.json({ accountNumber: await accountNumber(env) });
+      if (request.method !== "PUT") return text("Use GET or PUT", 405);
+      const body = await request.json().catch(() => null);
+      const acc = String(body?.accountNumber ?? "").replace(/\D/g, "");
+      if (acc.length < 4 || acc.length > 20) return Response.json({ error: 'Body must be {"accountNumber": "digits"}' }, { status: 400 });
+      await env.READINGS.put(ACCOUNT_KEY, acc);
+      return Response.json({ accountNumber: acc });
+    }
 
     if (url.pathname === "/corrections") {
       if (request.method === "GET") return Response.json(await getCorrections(env));
@@ -211,7 +222,7 @@ async function history(env, url) {
   const latest = readings[readings.length - 1] || null;
   return Response.json(
     {
-      account: env.ACCOUNT_NUMBER,
+      account: await accountNumber(env),
       lowBalanceTl: env.LOW_BALANCE_TL ? Number(env.LOW_BALANCE_TL) : null,
       channels: { telegram: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), email: Boolean(env.RESEND_API_KEY) },
       status: status || {},
@@ -222,6 +233,12 @@ async function history(env, url) {
     // Readings only change once an hour, so let callers cache for 5 minutes.
     { headers: { "cache-control": "private, max-age=300" } },
   );
+}
+
+// The account number: KV first (private), then an ACCOUNT_NUMBER variable if one is set.
+const ACCOUNT_KEY = "account";
+async function accountNumber(env) {
+  return (env.READINGS && (await env.READINGS.get(ACCOUNT_KEY))) || env.ACCOUNT_NUMBER || "";
 }
 
 // The user's private corrections, kept in KV so they never end up in the repository.
