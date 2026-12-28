@@ -1,4 +1,5 @@
 import { Inter } from "next/font/google";
+import { COLORS } from "../lib/manifest.js";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
@@ -15,17 +16,30 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f0f10" },
-  ],
 };
+
+// Runs before the page is drawn, and again when the theme is switched. The colours of the phone's own
+// bars follow the theme chosen in the app, not the phone's setting, so they always match the page.
+const themeScript = `
+window.setTheme = function (dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "";
+  var put = function (tag, key, name, attr, value) {
+    var el = document.querySelector(tag + "[" + key + "='" + name + "']");
+    if (!el) { el = document.createElement(tag); el.setAttribute(key, name); document.head.appendChild(el); }
+    el.setAttribute(attr, value);
+  };
+  put("meta", "name", "theme-color", "content", dark ? "${COLORS.dark}" : "${COLORS.light}");
+  put("link", "rel", "manifest", "href", dark ? "/manifest-dark.webmanifest" : "/manifest.webmanifest");
+};
+var saved = null;
+try { saved = localStorage.theme; } catch (e) {}
+setTheme(saved === "dark");`;
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.theme==='dark')document.documentElement.dataset.theme='dark'}catch(e){}` }} />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className={inter.className}>{children}</body>
     </html>

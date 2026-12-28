@@ -43,7 +43,7 @@ export default function Page() {
   const toggleTheme = () => {
     const next = !dark;
     setDark(next);
-    document.documentElement.dataset.theme = next ? "dark" : "";
+    window.setTheme(next); // from layout.js
     try { localStorage.theme = next ? "dark" : "light"; } catch {}
   };
 
