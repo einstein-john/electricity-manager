@@ -36,7 +36,7 @@ simple = { limit = 30, period = 60 }
 
 [vars]
 # Who can sign up: "invite" (only addresses the owner adds in the app) or "open" (anyone).
-SIGNUP = "invite"
+SIGNUP = "open"
 TIMEZONE = "Europe/Athens"   # Northern Cyprus local time (UTC+2 in winter, UTC+3 in summer)
 # The owner's warning level (TL) when their meter is first copied over. Everyone, the owner
 # included, changes theirs in the app; new people start with Kıb-Tek's own limit.

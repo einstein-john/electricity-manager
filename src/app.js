@@ -11,6 +11,7 @@ const LOGIN_TTL = 15 * 60e3;
 const SESSION_TTL = 90 * 24 * 3600e3;
 const MAX_CODE_TRIES = 5;
 const LOGINS_PER_EMAIL = 5, LOGINS_PER_IP = 15; // an hour
+const NEW_EMAILS_PER_DAY = 40; // to addresses with no account yet, all together
 const LOOKUPS_PER_DAY = 5;
 
 export async function app(request, env, path) {
@@ -60,6 +61,9 @@ export async function app(request, env, path) {
 
 const isOpen = (env) => env.SIGNUP === "open";
 
+const hasAccount = async (env, email) =>
+  email === lowerEmail(env.OWNER_EMAIL) || Boolean(await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first());
+
 async function allowed(env, email) {
   if (isOpen(env) || (email && email === lowerEmail(env.OWNER_EMAIL))) return true;
   return Boolean(await env.DB.prepare("SELECT 1 FROM members WHERE email = ?").bind(email).first());
@@ -88,6 +92,12 @@ async function login(env, body, ip) {
   if (!saved.meta.changes) return json({ error: "Too many sign-in emails. Try again in an hour." }, 429);
 
   if (await allowed(env, email)) {
+    // Resend's free plan sends 100 emails a day. A flood of made-up sign-ups must not use them all
+    // up and lock out the people who already have an account, so newcomers share a smaller part.
+    if (!(await hasAccount(env, email))) {
+      const { n } = await db.prepare("SELECT COUNT(*) AS n FROM logins l WHERE created_at > ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = l.email)").bind(now - 24 * 3600e3).first();
+      if (n > NEW_EMAILS_PER_DAY) return json({ error: "Too many people are signing up today. Try again tomorrow." }, 429);
+    }
     const link = `${origin}/signin#${token}`;
     try {
       await sendEmail(env, { to: [email], subject: `${code} is your VoltWise code`, ...loginEmail(link, code) });

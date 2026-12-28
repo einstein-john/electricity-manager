@@ -9,13 +9,13 @@ export const activeMeter = async (db, userId) => hydrate(await db.prepare("SELEC
 export const owner = (db) => db.prepare("SELECT * FROM users WHERE is_owner = 1").first();
 export const nextHour = (now) => (Math.floor(now / HOUR) + 1) * HOUR;
 
-// Takes up to `limit` meters whose reading is due, longest-waiting first. Claiming moves them
+// Takes up to `limit` meters whose reading is due: the owner's first, then the longest-waiting. Claiming moves them
 // 15 minutes on in the same statement, so overlapping runs never read a meter twice, and one
 // whose run dies is picked up again.
 export async function claimDue(db, now, limit) {
   const { results } = await db.prepare(
     `UPDATE meters SET next_read_at = ?1 WHERE id IN
-       (SELECT id FROM meters WHERE active = 1 AND next_read_at <= ?2 ORDER BY next_read_at, id LIMIT ?3)
+       (SELECT id FROM meters WHERE active = 1 AND next_read_at <= ?2 ORDER BY user_id = (SELECT id FROM users WHERE is_owner = 1) DESC, next_read_at, id LIMIT ?3)
      RETURNING *`,
   ).bind(now + 15 * 60e3, now, limit).all();
   return results.map(hydrate);

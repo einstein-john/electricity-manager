@@ -78,6 +78,15 @@ run("sign-in emails are limited per address and per visitor", { vars: { SIGNUP: 
   assert.equal((await w.askLink("not an email")).status, 400);
 });
 
+run("a flood of new sign-ups can't use up the emails people with an account need", { kv: ownerKv(), vars: { SIGNUP: "open" } }, async (w) => {
+  await w.signIn("known@example.com");
+  let sent = 0;
+  for (let i = 0; i < 45; i++) if ((await w.askLink(`new${i}@example.com`, `3.3.3.${i}`)).status === 200) sent++;
+  assert.equal(sent, 40);
+  assert.equal((await w.askLink("known@example.com")).status, 200);
+  assert.equal((await w.askLink("owner@example.com")).status, 200);
+});
+
 run("a failed email is reported, not hidden", { vars: { SIGNUP: "open" } }, async (w) => {
   w.net.emailStatus = 403;
   assert.equal((await w.askLink("a@example.com")).status, 502);
@@ -186,6 +195,12 @@ run("overlapping runs never read a meter twice, and a big group is spread over r
     await w.db.prepare("INSERT INTO meters (id, user_id, account) VALUES (?, ?, ?)").bind(`m${i}`, `u${i}`, acc).run();
   }
   w.net.balances["00123456"] = 300;
+  await w.db.prepare("UPDATE meters SET next_read_at = 5 WHERE account = '00123456'").run(); // waiting the shortest
+  await w.tick("2027-01-04T17:00:00Z");
+  assert.ok(w.net.kib.includes("00123456")); // the owner's meter still goes first
+  assert.equal(w.net.kib.length, 6);
+  w.net.kib.length = 0;
+  await w.db.prepare("UPDATE meters SET next_read_at = 0").run();
   await Promise.all([w.tick("2027-01-04T17:00:00Z"), w.tick("2027-01-04T17:00:00Z")]);
   assert.equal(w.net.kib.length, 10);
   assert.equal(new Set(w.net.kib).size, 10);

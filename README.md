@@ -27,8 +27,8 @@ Warning limit: 400.00 TL
 - **Sign-in:** a link and a 6-digit code, sent with [Resend](https://resend.com). Both work once, for
   15 minutes. The code is for people who open VoltWise from their home screen. Only hashes of links,
   codes and sessions are stored.
-- **Who can join:** `SIGNUP = "invite"` lets in only the addresses the owner adds under Alerts → People.
-  `"open"` lets anyone in.
+- **Who can join:** anyone (`SIGNUP = "open"`). With `"invite"`, only the addresses the owner adds
+  under Alerts → People get in.
 - **Data:** a D1 database (`migrations/`). Each meter belongs to one person, and every query is tied to
   the signed-in person.
 - **Readings:** the cron runs every 5 minutes and reads up to 6 due meters, so about 72 meters an hour
@@ -38,7 +38,9 @@ Warning limit: 400.00 TL
   lets each person try only 5 numbers a day.
 - **The owner** (`OWNER_EMAIL`) keeps the Telegram bot, the report every 6 hours and the error messages.
   Everyone else gets low-balance emails and any report they ask for, which keeps email use low
-  (Resend's free plan allows 100 a day, sign-in emails included).
+  (Resend's free plan allows 100 a day, sign-in emails included). At most 40 a day go to addresses
+  without an account, so a flood of sign-ups can't lock existing people out.
+- **Topping up** happens on Kıb-Tek's site: the button opens their payment page with the number entered.
 
 ## Hosting
 

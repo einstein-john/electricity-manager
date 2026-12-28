@@ -91,6 +91,7 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .field.code { font-size: 26px; letter-spacing: .25em; font-variant-numeric: tabular-nums; }
 .primary { display: grid; place-items: center; width: 100%; height: 56px; margin-top: 20px; border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 19px; font-weight: 600; text-decoration: none; }
 .primary:disabled { opacity: .4; cursor: default; }
+.hx-hero .primary { margin-top: 28px; }
 .gate > .primary { margin-top: 32px; }
 .check { display: flex; gap: 14px; align-items: flex-start; margin-top: 22px; font-size: 17px; line-height: 1.45; cursor: pointer; }
 .check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--accent); }
