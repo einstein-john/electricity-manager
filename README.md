@@ -41,8 +41,8 @@ Warning limit: 400.00 TL
   (Resend's free plan allows 100 a day, sign-in emails included). At most 40 a day go to addresses
   without an account, so a flood of sign-ups can't lock existing people out.
 - **Topping up** happens on Kıb-Tek's site: the button opens their payment page with the number entered.
-- **Prepaid or postpaid:** each person chooses when they add their number, and it's stored as the
-  meter's `type`. The same number can be kept as both; their histories stay separate.
+- **Prepaid or postpaid:** the app looks for a new number in both of Kıb-Tek's sections, so nobody has
+  to say how they pay. The answer is stored as the meter's `type`.
 
 ### Postpaid (billed) accounts
 
@@ -52,8 +52,10 @@ amount is a new bill, a fall is a payment (oldest bill first), and a bill is tak
 after it appeared. People are told once about each new bill, payment, reminder (5 days before), overdue
 bill and power cut. A missing amount is shown as unknown, never as zero.
 
-**Not yet tried with a real postpaid account.** The page format comes from the code of Kıb-Tek's own
-payment page. `GET /status` on a postpaid owner meter lists the `fields` Kıb-Tek sent.
+**Kıb-Tek may show no amount at all.** The one real postpaid account checked so far (December 2026)
+came back with the meter's state but no amount. For such an account only power cuts can be followed;
+bills start working if an amount appears. `GET /status` on a postpaid owner meter lists the `fields`
+Kıb-Tek sent.
 
 - **Bug reports and feature requests** sent from the Alerts tab become issues in `GITHUB_REPO`. The
   issue never says who sent it, and email addresses and long numbers are taken out of the text. The

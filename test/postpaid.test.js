@@ -4,7 +4,7 @@ import { fetchAccount, parsePostpaidPage } from "../src/kibtek.js";
 import { analysePostpaid, postpaidAlerts } from "../src/postpaid.js";
 import { start } from "./helpers.js";
 
-// The page shape is taken from the code of Kıb-Tek's own payment page, not from a real postpaid account.
+// The page shape matches a real postpaid page, which had no amount; `amount` comes from the code of Kıb-Tek's own page.
 const next = (pageProps) => `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps }, page: "/payment" })}</script>`;
 const page = (amount, status = 1) => next({ account: { sAccNo: "00000001", sPrepaid: false, sCounterStatus: status }, ...(amount === undefined ? {} : { amount }), t: "postpaid" });
 const DAY = 24 * 3600e3;
@@ -84,12 +84,25 @@ const run = (name, fn) => test(name, async () => {
   } finally { await w.stop(); }
 });
 
-run("a person can add a postpaid account, and each type is checked with Kıb-Tek", async (w) => {
+run("prepaid or postpaid is worked out from the number", async (w) => {
+  const s = await w.signIn("a@example.com");
+  const none = await w.put(s, {});
+  assert.equal(none.status, 422); assert.match(none.error, /didn't find an account/);
+  w.net.bills[ACC] = {}; // Kıb-Tek shows no amount
+  assert.deepEqual([(await w.put(s, {})).type, (await w.data(s)).type], ["postpaid", "postpaid"]);
+  // Asking for the wrong type, as an old copy of the page does, finds the right one and changes nothing.
+  assert.equal((await w.put(s, { type: "prepaid" })).type, "postpaid");
+  const d = await w.data(s);
+  assert.deepEqual([d.due, d.lastDue, d.active, d.events], [null, null, true, []]);
+  w.net.balances["00888888"] = 50;
+  assert.equal((await w.put(s, { account: "00888888", type: "postpaid" })).type, "prepaid");
+  assert.equal((await w.db.prepare("SELECT COUNT(*) n FROM lookups").first()).n, 4); // one per try, not per section
+});
+
+run("a person can add a postpaid account", async (w) => {
   w.net.bills[ACC] = { amount: "120,50" };
   const s = await w.signIn("a@example.com");
   assert.equal((await w.put(s, { type: "other" })).status, 400);
-  const wrong = await w.put(s, {}); // no type means prepaid, and this number isn't
-  assert.equal(wrong.status, 422); assert.match(wrong.error, /prepaid account/);
   assert.equal((await w.put(s, { type: "postpaid" })).status, 200);
   const d = await w.data(s);
   assert.deepEqual([d.type, d.account, d.due, d.active, d.overdue], ["postpaid", ACC, 120.5, true, 0]);

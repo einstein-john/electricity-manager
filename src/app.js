@@ -155,27 +155,41 @@ async function putMeter(env, user, body) {
   const db = env.DB, now = Date.now();
   const account = String(body.account ?? "").replace(/[\s*-]/g, "");
   if (!/^\d{4,12}$/.test(account)) return json({ error: "Enter the digits of your electricity number" }, 400);
-  const type = body.type ?? "prepaid";
-  if (type !== "prepaid" && type !== "postpaid") return json({ error: "Choose how you pay" }, 400);
+  if (body.type !== undefined && body.type !== "prepaid" && body.type !== "postpaid") return json({ error: "Choose how you pay" }, 400);
   if (body.mine !== true) return json({ error: "Confirm that this is your meter" }, 400);
   const current = await activeMeter(db, user.id);
-  if (current?.account === account && current.type === type) return json({ ok: true });
+  const same = current?.account === account;
+  if (same && current.type === (body.type ?? current.type)) return json({ ok: true, type: current.type });
 
   const day = now - 24 * 3600e3;
   const counted = await db.prepare("INSERT INTO lookups (user_id, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM lookups WHERE user_id = ?1 AND t > ?3) < ?4").bind(user.id, now, day, LOOKUPS_PER_DAY).run();
   if (!counted.meta.changes) return json({ error: "Too many numbers tried today. Try again tomorrow." }, 429);
   await db.prepare("DELETE FROM lookups WHERE t < ?").bind(day).run();
 
-  let reading;
-  try {
-    reading = await fetchAccount(account, { type, attempts: 2, delays: [1500] });
-  } catch (e) {
-    console.error(e.message);
-    return json({ error: `Kıb-Tek didn't find a ${type} account with this number. Check the number and how you pay, or try again in a few minutes.` }, 422);
-  }
+  const found = await findAccount(account, body.type ?? "prepaid");
+  if (!found) return json({ error: "Kıb-Tek didn't find an account with this number. Check the number, or try again in a few minutes." }, 422);
+  const { type, reading } = found;
+  if (same && current.type === type) return json({ ok: true, type });
   await setMeter(db, user.id, account, reading, now, type);
   if (type === "postpaid") await skipOldAlerts(db, user, now);
-  return json({ ok: true });
+  return json({ ok: true, type });
+}
+
+// People don't always know how they pay, and Kıb-Tek only finds a number in its own section
+// (prepaid or postpaid), so look in both. `first` is the section to try first. Two rounds,
+// because Kıb-Tek sometimes answers without the account.
+async function findAccount(account, first) {
+  for (let round = 0; round < 2; round++) {
+    if (round) await new Promise((r) => setTimeout(r, 1500));
+    for (const type of [first, first === "prepaid" ? "postpaid" : "prepaid"]) {
+      try {
+        return { type, reading: await fetchAccount(account, { type, attempts: 1 }) };
+      } catch (e) {
+        console.error(`${type}: ${e.message}`);
+      }
+    }
+  }
+  return null;
 }
 
 // The owner's guest list. Taking someone off signs them out and stops reading their meter.

@@ -25,7 +25,7 @@ export function PostpaidNow({ data, tz, theme, refresh }) {
       <section className="balance hx-hero">
         <div className="label">To pay</div>
         {due === null
-          ? <><div className="big">–</div><p className="hx-left">Kıb-Tek isn't showing an amount for this account.{data.lastDue !== null ? ` The last one was ${tl(data.lastDue)} TL.` : ""}</p></>
+          ? <><div className="big">–</div><p className="hx-left">Kıb-Tek isn't showing an amount for this account. {data.lastDue !== null ? `The last one was ${tl(data.lastDue)} TL.` : "We'll tell you if the meter stops being active, and about bills if an amount appears."}</p></>
           : <>
               <div className="big">{int}<small>.{dec}</small><span className="unit">TL</span></div>
               <p className="hx-lead">{due === 0 ? "Nothing to pay" : data.nextDueBy ? `Next due date: about ${day(data.nextDueBy, tz)}` : overdue >= due ? "All overdue" : overdue > 0 ? "Part overdue, the rest has no known due date" : "Due date not known"}</p>
