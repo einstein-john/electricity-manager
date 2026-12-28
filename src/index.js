@@ -1,20 +1,30 @@
 import { fetchAccount } from "./kibtek.js";
 import { analyse, buildReport, KEEP_HOURS } from "./report.js";
+import { addReading, analysePostpaid, BILL_DAYS, CUTOFF_TL, buildPostpaidReport, postpaidAlerts } from "./postpaid.js";
 import { notify } from "./notify.js";
 
 const HISTORY_KEY = "history";
 const STATUS_KEY = "status";
 
+// ACCOUNT_TYPE is "prepaid" (default) or "postpaid". Postpaid data has its own KV keys per account,
+// so switching type or account never mixes it with the prepaid history.
+const isPostpaid = (env) => String(env.ACCOUNT_TYPE || "prepaid").trim().toLowerCase() === "postpaid";
+const historyKey = async (env) => (isPostpaid(env) ? `postpaid:history:${await accountNumber(env)}` : HISTORY_KEY);
+const statusKey = async (env) => (isPostpaid(env) ? `postpaid:status:${await accountNumber(env)}` : STATUS_KEY);
+
 // send: true (always), false (never) or "auto" (cron: every REPORT_EVERY_HOURS hours, plus
 // right away the first time the balance drops to the limit or the meter can't be read).
 async function run(env, { send = true, save = true, now = new Date() } = {}) {
+  env = await bindAccount(env);
   const auto = send === "auto" || send === "auto-quiet";
-  const prevStatus = auto && env.READINGS ? (await env.READINGS.get(STATUS_KEY, "json")) || {} : {};
-  const due = send === "auto" ? isReportHour(env, now) : send === "auto-quiet" ? false : send;
+  const prevStatus = auto && env.READINGS ? (await env.READINGS.get(await statusKey(env), "json")) || {} : {};
+  const postpaid = isPostpaid(env);
+  // Postpaid has no routine reports, only alerts when something happens.
+  const due = postpaid ? send === true : send === "auto" ? isReportHour(env, now) : send === "auto-quiet" ? false : send;
 
   let reading;
   try {
-    reading = await fetchAccount(await accountNumber(env));
+    reading = await fetchAccount(await accountNumber(env), { type: postpaid ? "postpaid" : "prepaid" });
   } catch (e) {
     const report = { text: `❌ Electricity monitor could not read your account:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
     const sendErr = due || (auto && prevStatus.lastOk !== false);
@@ -23,16 +33,39 @@ async function run(env, { send = true, save = true, now = new Date() } = {}) {
     throw e;
   }
 
-  const history = (env.READINGS && (await env.READINGS.get(HISTORY_KEY, "json"))) || [];
+  const history = (env.READINGS && (await env.READINGS.get(await historyKey(env), "json"))) || [];
+  if (postpaid) return runPostpaid(env, { reading, history, prevStatus, auto, due, save, now });
+
   const corrections = await getCorrections(env);
   const a = analyse(history, reading, Date.now(), corrections.chargeAt.map((t) => Date.parse(t)));
-  if (save && env.READINGS) await env.READINGS.put(HISTORY_KEY, JSON.stringify(a.readings));
+  if (save && env.READINGS) await env.READINGS.put(await historyKey(env), JSON.stringify(a.readings));
 
   const report = buildReport(reading, a, env);
   const sendNow = due || (auto && report.low && !prevStatus.lastLow);
   const result = sendNow ? await notify(env, report) : { sent: [], errors: [] };
   if (result.errors.length) console.error(result.errors.join("\n"));
   if (save || sendNow) await saveStatus(env, { ok: true, error: result.errors[0] || null, sent: result.sent, low: report.low, manual: !save });
+  return { reading, report: report.text, ...result };
+}
+
+async function runPostpaid(env, { reading, history, prevStatus, auto, due, save, now }) {
+  const readings = addReading(history, reading, now.getTime());
+  if (save && env.READINGS && readings !== history) await env.READINGS.put(await historyKey(env), JSON.stringify(readings));
+
+  const a = analysePostpaid(readings, now.getTime());
+  const all = postpaidAlerts(a, now.getTime());
+  const seen = prevStatus.alerted || [];
+  const fresh = auto ? all.filter((x) => !seen.includes(x.key)) : [];
+  const report = buildPostpaidReport(reading, a, fresh, env, now);
+  const result = due || fresh.length ? await notify(env, report) : { sent: [], errors: [] };
+  if (result.errors.length) console.error(result.errors.join("\n"));
+  // Alerts that couldn't be delivered stay unmarked, so the next run tries again.
+  // Sent ones stay marked while their reading is kept, even if Kıb-Tek hides the amount for a while.
+  const kept = seen.filter((k) => readings.some((r) => k.endsWith(`:${r.t}`)));
+  const alerted = auto ? [...kept, ...(result.sent.length ? fresh.map((x) => x.key) : [])] : undefined;
+  if (save || result.sent.length || result.errors.length) {
+    await saveStatus(env, { ok: true, error: result.errors[0] || null, sent: result.sent, low: report.low, manual: !save, alerted, alert: fresh.length > 0 });
+  }
   return { reading, report: report.text, ...result };
 }
 
@@ -105,13 +138,14 @@ export default {
       if (request.method !== "POST") return text("Use POST", 405);
       if (url.pathname === "/history/record") {
         const out = await run(env, { send: false, save: true });
-        return Response.json({ recorded: out.reading.balance });
+        return Response.json({ recorded: isPostpaid(env) ? { due: out.reading.due, active: out.reading.active } : out.reading.balance });
       }
       const from = Date.parse(url.searchParams.get("from")), to = Date.parse(url.searchParams.get("to"));
       if (!from || !to || to < from) return Response.json({ error: "?from=ISO&to=ISO required" }, { status: 400 });
-      const all = (await env.READINGS.get(HISTORY_KEY, "json")) || [];
+      const key = await historyKey(env);
+      const all = (await env.READINGS.get(key, "json")) || [];
       const keep = all.filter((r) => r.t < from || r.t > to);
-      await env.READINGS.put(HISTORY_KEY, JSON.stringify(keep));
+      await env.READINGS.put(key, JSON.stringify(keep));
       return Response.json({ removed: all.length - keep.length, remaining: keep.length });
     }
 
@@ -126,6 +160,7 @@ export default {
 
     try {
       const out = await run(env, { send, save: false });
+      if (isPostpaid(env)) return Response.json({ type: "postpaid", due: out.reading.due, active: out.reading.active, fields: out.reading.fields, sent: out.sent, errors: out.errors });
       return Response.json({ balance: out.reading.balance, warningLimit: out.reading.warningLimit, active: out.reading.active, sent: out.sent, errors: out.errors });
     } catch (e) {
       return Response.json({ error: e.message }, { status: 502 });
@@ -138,10 +173,10 @@ const LAST_MANUAL_KEY = "last-manual-report";
 // Retry within the hour when the on-the-hour reading failed (one KV read when nothing is needed).
 async function catchUp(env, now) {
   if (!env.READINGS) return;
-  const status = (await env.READINGS.get(STATUS_KEY, "json")) || {};
+  const status = (await env.READINGS.get(await statusKey(env), "json")) || {};
   if (status.lastOk !== false) return;
   const lastSentAt = Date.parse(status.lastSent?.at || 0) || 0;
-  const reportMissed = isReportHour(env, now) && now - lastSentAt > 50 * 60e3;
+  const reportMissed = !isPostpaid(env) && isReportHour(env, now) && now - lastSentAt > 50 * 60e3;
   await run(env, { send: reportMissed ? true : "auto-quiet", now }).catch((e) => console.error(e.message));
 }
 
@@ -201,21 +236,24 @@ async function auth(request, env, url) {
 }
 
 // Small status record for the dashboard: last run, last message sent, last low-balance alert.
-async function saveStatus(env, { ok, error, sent, low, manual = false }) {
+async function saveStatus(env, { ok, error, sent, low, manual = false, alerted, alert = false }) {
   if (!env.READINGS) return;
-  const prev = (await env.READINGS.get(STATUS_KEY, "json")) || {};
+  const prev = (await env.READINGS.get(await statusKey(env), "json")) || {};
   const now = new Date().toISOString();
   const next = { ...prev, lastRunAt: manual ? prev.lastRunAt : now, lastOk: ok, lastError: error || null };
   if (!manual) next.lastLow = low;
+  if (alerted) next.alerted = alerted;
+  if (alert && sent.length) next.lastAlertAt = now;
   if (sent.length) next.lastSent = { at: now, channels: sent, low, manual };
   if (low && sent.length) next.lastLowAlertAt = now;
-  await env.READINGS.put(STATUS_KEY, JSON.stringify(next));
+  await env.READINGS.put(await statusKey(env), JSON.stringify(next));
 }
 
 async function history(env, url) {
+  if (isPostpaid(env)) return postpaidHistory(env);
   const hours = Math.min(Math.max(Number(url.searchParams.get("hours")) || 168, 1), KEEP_HOURS);
   const [all, status, corrections] = env.READINGS
-    ? await Promise.all([env.READINGS.get(HISTORY_KEY, "json"), env.READINGS.get(STATUS_KEY, "json"), getCorrections(env)])
+    ? await Promise.all([env.READINGS.get(await historyKey(env), "json"), env.READINGS.get(await statusKey(env), "json"), getCorrections(env)])
     : [null, null, { payments: [], chargeAt: [] }];
   const since = Date.now() - hours * 3600e3;
   const readings = (all || []).filter((r) => r.t >= since).map((r) => ({ time: new Date(r.t).toISOString(), balance: r.b }));
@@ -235,10 +273,43 @@ async function history(env, url) {
   );
 }
 
+async function postpaidHistory(env) {
+  env = await bindAccount(env);
+  const [all, status] = env.READINGS
+    ? await Promise.all([env.READINGS.get(await historyKey(env), "json"), env.READINGS.get(await statusKey(env), "json")])
+    : [null, null];
+  const { alerted, ...rest } = status || {};
+  const iso = (t) => (t === null ? null : new Date(t).toISOString());
+  const a = analysePostpaid(all || []);
+  return Response.json(
+    {
+      type: "postpaid",
+      account: await accountNumber(env),
+      channels: { telegram: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), email: Boolean(env.RESEND_API_KEY) },
+      status: rest,
+      billDays: BILL_DAYS,
+      cutoffTl: CUTOFF_TL,
+      due: a.due,
+      lastDue: a.lastDue,
+      active: a.active,
+      overdue: a.overdue,
+      nextDueBy: iso(a.nextDueBy),
+      open: a.open.map((b) => ({ seen: iso(b.t), amount: b.amount, left: b.left, dueBy: iso(b.dueBy) })),
+      events: a.events.map((e) => ({ time: iso(e.t), kind: e.kind, amount: e.amount ?? null })),
+    },
+    { headers: { "cache-control": "private, max-age=300" } },
+  );
+}
+
 // The account number: KV first (private), then an ACCOUNT_NUMBER variable if one is set.
 const ACCOUNT_KEY = "account";
 async function accountNumber(env) {
-  return (env.READINGS && (await env.READINGS.get(ACCOUNT_KEY))) || env.ACCOUNT_NUMBER || "";
+  return env.boundAccount ?? ((env.READINGS && (await env.READINGS.get(ACCOUNT_KEY))) || env.ACCOUNT_NUMBER || "");
+}
+// Fixes the account for one whole operation, so changing it with PUT /account halfway through
+// can't put one account's reading into another account's history.
+async function bindAccount(env) {
+  return { ...env, boundAccount: await accountNumber(env) };
 }
 
 // The user's private corrections, kept in KV so they never end up in the repository.

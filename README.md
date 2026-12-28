@@ -71,6 +71,24 @@ notifications unless the balance is low, so they don't buzz you all day.
 
 To change how often it runs, edit `crons` in `wrangler.toml` (e.g. `"0 */3 * * *"` for every 3 hours).
 
+## Postpaid (billed) accounts
+
+Set `ACCOUNT_TYPE = "postpaid"` in `wrangler.toml` and store the postpaid account number with `PUT /account`. One Worker follows one account.
+
+Kıb-Tek's public page shows much less for postpaid than for prepaid: whether the meter is active and,
+at most, an amount to pay. The bills themselves (dates, kWh) need a login with a phone number, ID number
+and verification code, so the Worker can't read them. Instead:
+
+- the amount going up is a **new bill**, and going down is a **payment** (taken off the oldest bill first);
+- due dates are estimates, 30 days after the amount went up (Kıb-Tek's payment period);
+- a message is sent only when something happens: new bill, payment, 5 days before the due date, overdue,
+  or the meter stops or starts being active. There are no routine 6-hourly reports.
+
+**Not yet tested with a real postpaid account.** The page format comes from the code of Kıb-Tek's own payment page.
+If the amount doesn't show, open `/status?token=...`: `fields` lists what Kıb-Tek sent (names only).
+
+Prepaid and postpaid data are stored separately, so changing the type doesn't mix or delete history.
+
 ## Local development
 
 ```bash

@@ -1,0 +1,104 @@
+// Postpaid (billed) accounts. Kıb-Tek's public page gives far less than for prepaid: the meter's
+// status and, at most, an amount to pay. The bills themselves need a login with phone number, ID
+// number and a verification code, so bills and payments are worked out from changes in the amount.
+
+import { round2 } from "./kibtek.js";
+
+const DAY = 24 * 3600e3;
+// Kıb-Tek's postpaid page: "Each bill has a 30 days of payment period. If expired invoices
+// exceeds 675 TL, power will be cut off."
+export const BILL_DAYS = 30;
+export const CUTOFF_TL = 675;
+export const REMIND_DAYS = 5;
+const KEEP_DAYS = 730;
+
+// Stores a reading only when something changed. `due` is null when Kıb-Tek showed no amount.
+export function addReading(history, reading, now) {
+  const last = history[history.length - 1];
+  const changed = !last || last.active !== reading.active || last.due !== reading.due;
+  if (!changed) return history;
+  // Readings are only stored on a change, so the last known amount may be older than KEEP_DAYS.
+  // Keep it as the starting point, or the next rise wouldn't be seen as a new bill.
+  const start = history.findLastIndex((r) => r.due !== null && now - r.t > KEEP_DAYS * DAY);
+  return [...history.slice(Math.max(start, 0)), { t: now, due: reading.due, active: reading.active }];
+}
+
+// A rise in the amount is a new bill and a fall is a payment, which pays the oldest bill first.
+// An amount already there at the first reading has an unknown age, so it gets no due date.
+export function analysePostpaid(history, now = Date.now()) {
+  const events = [];
+  let open = [];
+  let prev = null, prevActive = null;
+  for (const r of history) {
+    if (prevActive !== null && r.active !== prevActive) events.push({ t: r.t, kind: r.active ? "restored" : "cut" });
+    prevActive = r.active;
+    if (r.due === null) continue;
+    const diff = round2(r.due - (prev ?? 0));
+    if (prev === null) {
+      if (r.due > 0) open.push({ t: r.t, amount: r.due, left: r.due, dueBy: null });
+    } else if (diff > 0) {
+      open.push({ t: r.t, amount: diff, left: diff, dueBy: r.t + BILL_DAYS * DAY });
+      events.push({ t: r.t, kind: "bill", amount: diff });
+    } else if (diff < 0) {
+      let paid = -diff;
+      for (const b of open) {
+        const part = Math.min(b.left, paid);
+        b.left = round2(b.left - part);
+        paid = round2(paid - part);
+      }
+      open = open.filter((b) => b.left > 0);
+      events.push({ t: r.t, kind: "payment", amount: -diff });
+    }
+    prev = r.due;
+  }
+  // Without an amount now, what's still open is unknown: don't show or chase old bills.
+  const due = history.length ? history[history.length - 1].due : null;
+  if (due === null) open = [];
+  const dated = open.filter((b) => b.dueBy !== null);
+  return {
+    due,
+    lastDue: prev,
+    active: prevActive,
+    open,
+    overdue: round2(dated.filter((b) => b.dueBy <= now).reduce((s, b) => s + b.left, 0)),
+    nextDueBy: dated.find((b) => b.dueBy > now)?.dueBy ?? null,
+    events: events.reverse(),
+  };
+}
+
+// Things worth a message now. Each has a key so it's only sent once.
+export function postpaidAlerts(a, now = Date.now()) {
+  const out = a.events.map((e) => ({ key: `${e.kind}:${e.t}`, t: e.t, kind: e.kind, amount: e.amount }));
+  for (const b of a.open) {
+    if (b.dueBy === null) continue;
+    if (b.dueBy <= now) out.push({ key: `overdue:${b.t}`, t: b.dueBy, kind: "overdue", amount: b.left });
+    else if (b.dueBy - now <= REMIND_DAYS * DAY) out.push({ key: `soon:${b.t}`, t: b.dueBy - REMIND_DAYS * DAY, kind: "soon", amount: b.left, dueBy: b.dueBy });
+  }
+  return out;
+}
+
+export function buildPostpaidReport(reading, a, alerts, env, now = new Date()) {
+  const tz = env.TIMEZONE || "Europe/Istanbul";
+  const fmt = (t, o) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...o }).format(new Date(t));
+  const day = (t) => fmt(t, { day: "numeric", month: "short" });
+  const tl = (n) => `${n.toFixed(2)} TL`;
+  const low = !reading.active || a.overdue > 0 || alerts.some((x) => ["bill", "soon", "cut"].includes(x.kind));
+
+  const text = {
+    bill: (x) => `New bill: ${tl(x.amount)}`,
+    payment: (x) => `Payment received: ${tl(x.amount)}`,
+    soon: (x) => `${tl(x.amount)} is due by about ${day(x.dueBy)}`,
+    overdue: (x) => `${tl(x.amount)} has passed its ${BILL_DAYS}-day payment period`,
+    cut: () => "The meter is no longer active",
+    restored: () => "The meter is active again",
+  };
+
+  const lines = [`${low ? "⚠️" : "⚡"} Electricity bill, ${fmt(now, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`];
+  lines.push(`Account ${reading.accountNumber}, postpaid (${reading.active ? "active" : "NOT ACTIVE"})`, "");
+  if (alerts.length) lines.push(...alerts.map((x) => text[x.kind](x)), "");
+  lines.push(reading.due === null ? "Amount to pay: not shown by Kıb-Tek" : `Amount to pay: ${tl(reading.due)}`);
+  if (reading.due !== null && a.nextDueBy) lines.push(`Next due date: about ${day(a.nextDueBy)}`);
+  if (a.overdue > 0) lines.push(`Overdue: ${tl(a.overdue)}. Kıb-Tek cuts the power when overdue bills pass ${tl(CUTOFF_TL)}.`);
+
+  return { text: lines.join("\n"), low, subject: `${low ? "⚠️ " : "⚡ "}Electricity bill${reading.due === null ? "" : `: ${tl(reading.due)} to pay`}` };
+}
