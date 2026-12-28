@@ -96,7 +96,7 @@ export function parsePostpaidPage(html) {
   if (!acc) {
     if (props.restricted) throw new Error("Kıb-Tek has closed this account to online payment; contact your district office");
     if (props.sAccNoError) throw new Error("Kıb-Tek has no postpaid account with this number.");
-    throw new Error("Kıb-Tek page has no postpaid account data");
+    throw new Error(`Kıb-Tek page has no postpaid account data [sent: ${Object.keys(props).join(", ") || "nothing"}]`); // names only, never values
   }
   if (acc.sPrepaid) throw new Error("Kıb-Tek says this account is prepaid.");
   return {

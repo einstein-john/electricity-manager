@@ -22,6 +22,7 @@ test("parses postpaid pages; a missing or odd amount is unknown, not zero", () =
 
 test("explains wrong type, unknown and restricted accounts", () => {
   assert.throws(() => parsePostpaidPage(next({ sAccNoError: true })), /no postpaid account/);
+  assert.throws(() => parsePostpaidPage(next({ bill: "secret" })), (e) => e.message.includes("[sent: bill]") && !e.message.includes("secret"));
   assert.throws(() => parsePostpaidPage(next({ restricted: true })), /closed this account/);
   assert.throws(() => parsePostpaidPage(next({ account: { sAccNo: "1", sPrepaid: true } })), /is prepaid/);
 });
