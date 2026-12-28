@@ -68,19 +68,25 @@ export function SignIn({ onDone }) {
 }
 
 // `current` is set when someone changes an existing number.
-export function MeterForm({ current, onDone, onCancel, onSignOut }) {
+export function MeterForm({ current, currentType, onDone, onCancel, onSignOut }) {
   const [account, setAccount] = useState("");
+  const [type, setType] = useState(currentType || "prepaid");
   const [mine, setMine] = useState(false);
   const { busy, error, run } = useAction();
-  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "meter", { account, mine }); await onDone(); }); };
+  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "meter", { account, type, mine }); await onDone(); }); };
   return (
     <main className="app gate">
       <Logo />
       <h1>{current ? "Change electricity number" : "Add your electricity number"}</h1>
       <p>{current
         ? <>You're following <b>{current}</b>. Its history is kept in case you switch back.</>
-        : "It's the Kıb-Tek account number for your prepaid meter. You use the same number to top up."}</p>
+        : "It's your Kıb-Tek account number, the one you use to top up or pay your bill."}</p>
       <form onSubmit={save}>
+        <fieldset className="choice">
+          <legend>How do you pay?</legend>
+          <label className="check"><input type="radio" name="type" checked={type === "prepaid"} onChange={() => setType("prepaid")} /><span><b>Prepaid</b><small>You top up first, then use it</small></span></label>
+          <label className="check"><input type="radio" name="type" checked={type === "postpaid"} onChange={() => setType("postpaid")} /><span><b>Postpaid</b><small>You get a bill after you use it</small></span></label>
+        </fieldset>
         <label htmlFor="account">Electricity number</label>
         <input id="account" className="field" inputMode="numeric" autoComplete="off" maxLength={14} required autoFocus value={account} onChange={(e) => setAccount(e.target.value.replace(/[^\d ]/g, ""))} />
         <label className="check"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>This is my meter, or its owner said I can follow it.</span></label>

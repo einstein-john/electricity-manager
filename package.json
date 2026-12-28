@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Kıb-Tek prepaid electricity monitor for several people, on Cloudflare Workers",
+  "description": "Kıb-Tek electricity monitor for several people, on Cloudflare Workers",
   "scripts": {
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",

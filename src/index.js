@@ -72,12 +72,12 @@ async function maintenance(request, env, url) {
   try {
     if (route === "GET /report") {
       const out = await sendReport(env, me, meter);
-      return json({ balance: out.reading.balance, sent: out.sent, errors: out.errors });
+      return json({ balance: out.reading.balance, due: out.reading.due, sent: out.sent, errors: out.errors });
     }
     if (route === "GET /status" || route === "POST /history/record") {
-      const r = await fetchAccount(meter.account);
-      if (request.method === "POST") await addReading(db, meter.id, Date.now(), r);
-      return json({ balance: r.balance, warningLimit: r.warningLimit, active: r.active, recorded: request.method === "POST" });
+      const r = await fetchAccount(meter.account, { type: meter.type });
+      if (request.method === "POST") await addReading(db, meter.id, Date.now(), r, meter.type);
+      return json({ balance: r.balance, warningLimit: r.warningLimit, due: r.due, fields: r.fields, active: r.active, recorded: request.method === "POST" });
     }
   } catch (e) {
     return json({ error: e.message }, 502);

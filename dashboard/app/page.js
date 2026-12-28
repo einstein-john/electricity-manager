@@ -45,7 +45,7 @@ export default function Page() {
   };
 
   const d = useMemo(() => (data?.account ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
-  const postpaid = data?.type === "postpaid"; // no meter has this type yet
+  const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>;
 
@@ -56,7 +56,7 @@ export default function Page() {
 
   if (signedOut) return <SignIn onDone={load} />;
   if (data && (!data.account || changing)) {
-    return <MeterForm current={data.account} onDone={async () => { await load(); setChanging(false); go("now"); }}
+    return <MeterForm current={data.account} currentType={data.type} onDone={async () => { await load(); setChanging(false); go("now"); }}
       onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} />;
   }
 

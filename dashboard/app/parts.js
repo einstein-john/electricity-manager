@@ -103,3 +103,14 @@ export function More({ title, count, children }) {
     </section>
   );
 }
+
+// Opens Kıb-Tek's own payment page in a new tab with the number already entered. It's the same
+// form their site sends; paying happens entirely there.
+export function PayLink({ account, type }) {
+  return (
+    <form method="post" action={`https://online.kibtek.com/?lang=en&t=${type}`} target="_blank" rel="noopener">
+      <input type="hidden" name="sAccNo" value={account} />
+      <button className="primary">{type === "postpaid" ? "Pay on Kıb-Tek" : "Top up on Kıb-Tek"}</button>
+    </form>
+  );
+}

@@ -1,5 +1,6 @@
 // Everything that touches the database (D1). Meters, readings and the one-time move from KV.
 import { KEEP_HOURS } from "./report.js";
+import { KEEP_DAYS } from "./postpaid.js";
 import { parse, lowerEmail } from "./util.js";
 
 const HOUR = 3600e3;
@@ -30,10 +31,26 @@ export const usersById = async (db, ids) => {
 export const saveStatus = (db, meterId, status) => db.prepare("UPDATE meters SET status = ? WHERE id = ?").bind(JSON.stringify(status), meterId).run();
 export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET next_read_at = ? WHERE id = ?").bind(at, meterId).run();
 
-export const addReading = (db, meterId, t, reading) => db.batch([
+export const addReading = (db, meterId, t, reading, type = "prepaid") => (type === "postpaid" ? addPostpaid(db, meterId, t, reading) : db.batch([
   db.prepare("INSERT OR REPLACE INTO readings (meter_id, t, b, active) VALUES (?, ?, ?, ?)").bind(meterId, t, reading.balance, reading.active ? 1 : 0),
   db.prepare("DELETE FROM readings WHERE meter_id = ? AND t < ?").bind(meterId, t - KEEP_HOURS * HOUR),
+]));
+
+// Postpaid amounts change about once a month, so a reading is stored only when something changed.
+// The last known amount from before the cut-off stays as the starting point, or the next rise
+// wouldn't be seen as a new bill.
+const addPostpaid = (db, meterId, t, { due, active }) => db.batch([
+  db.prepare(
+    `INSERT OR REPLACE INTO readings (meter_id, t, b, active) SELECT ?1, ?2, ?3, ?4
+     WHERE NOT EXISTS (SELECT 1 FROM (SELECT b, active FROM readings WHERE meter_id = ?1 ORDER BY t DESC LIMIT 1) WHERE b IS ?3 AND active IS ?4)`,
+  ).bind(meterId, t, due, active === null ? null : active ? 1 : 0),
+  db.prepare("DELETE FROM readings WHERE meter_id = ?1 AND t < (SELECT MAX(t) FROM readings WHERE meter_id = ?1 AND b IS NOT NULL AND t < ?2)").bind(meterId, t - KEEP_DAYS * 24 * HOUR),
 ]);
+
+export async function getPostpaid(db, meterId) {
+  const { results } = await db.prepare("SELECT t, b, active FROM readings WHERE meter_id = ? ORDER BY t").bind(meterId).all();
+  return results.map((r) => ({ t: r.t, due: r.b, active: r.active === null ? null : r.active === 1 }));
+}
 
 export async function getReadings(db, meterId, since = 0) {
   const { results } = await db.prepare("SELECT t, b FROM readings WHERE meter_id = ? AND t >= ? ORDER BY t").bind(meterId, since).all();
@@ -51,7 +68,7 @@ export async function setMeter(db, userId, account, reading, now, type = "prepai
     ).bind(crypto.randomUUID(), userId, account, type, nextHour(now), JSON.stringify(status)),
     db.prepare("SELECT id FROM meters WHERE user_id = ? AND active = 1").bind(userId),
   ]);
-  await addReading(db, row.results[0].id, now, reading);
+  await addReading(db, row.results[0].id, now, reading, type);
 }
 
 export function cleanCorrections(c) {
