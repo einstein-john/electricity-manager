@@ -49,6 +49,7 @@ meter's `type`. They haven't been tried with a real postpaid account.
 - **Bug reports and feature requests** sent from the Alerts tab become issues in `GITHUB_REPO`. The
   issue never says who sent it, and email addresses and long numbers are taken out of the text. The
   database keeps the sender next to the issue number. Limits: 5 a day per person, 30 a day in all.
+  The owner gets a Telegram message for each one.
 
 ## Hosting
 

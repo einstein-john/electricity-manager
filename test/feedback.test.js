@@ -27,6 +27,18 @@ run("a report becomes a labelled issue that doesn't say who sent it", { vars }, 
   assert.deepEqual(w.net.issues[1].labels, ["enhancement"]);
 });
 
+run("the owner hears about each report on Telegram, and a Telegram failure doesn't matter", { vars }, async (w) => {
+  const s = await w.signIn("a@example.com");
+  await send(w, s, { title: "From a@example.com: it broke" });
+  assert.equal(w.net.telegram[0].text, "Bug report #1: From [email removed]: it broke\nhttps://github.com/x/y/issues/1");
+  assert.equal(w.net.telegram[0].disable_notification, false);
+  w.net.telegramStatus = 500;
+  assert.equal((await send(w, s)).status, 200);
+  w.net.githubStatus = 500;
+  await send(w, s);
+  assert.equal(w.net.telegram.length, 2);
+});
+
 run("reports need a session, a kind, and a title of sensible length", { vars }, async (w) => {
   assert.equal((await send(w, undefined)).status, 401);
   const s = await w.signIn("a@example.com");

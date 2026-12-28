@@ -12,7 +12,7 @@ export const kibPage = (acc, balance, limit = 400) =>
 const noAccount = `<script id="__NEXT_DATA__">{"page":"/","props":{"pageProps":{"sAccNoError":true}}}</script>`;
 
 export async function start({ kv = {}, vars = {}, port } = {}) {
-  const net = { balances: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201 };
+  const net = { balances: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200 };
   const files = readdirSync(`${root}src`).filter((f) => f.endsWith(".js") && f !== "index.js");
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [src("index.js"), ...files.map(src)],
@@ -31,7 +31,7 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
         net.issues.push({ path: u.pathname, auth: req.headers.get("authorization"), ...(await req.json()) });
         return Response.json({ number: net.issues.length, html_url: `https://github.com/x/y/issues/${net.issues.length}` }, { status: net.githubStatus });
       }
-      if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}); }
+      if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}, { status: net.telegramStatus }); }
       if (u.hostname !== "online.kibtek.com") throw new Error(`Unexpected request to ${u.hostname}`);
       const acc = new URLSearchParams(await req.text()).get("sAccNo");
       net.kib.push(acc);
