@@ -55,6 +55,11 @@ bill and power cut. A missing amount is shown as unknown, never as zero.
 **Not yet tried with a real postpaid account.** The page format comes from the code of Kıb-Tek's own
 payment page. `GET /status` on a postpaid owner meter lists the `fields` Kıb-Tek sent.
 
+- **Bug reports and feature requests** sent from the Alerts tab become issues in `GITHUB_REPO`. The
+  issue never says who sent it, and email addresses and long numbers are taken out of the text. The
+  database keeps the sender next to the issue number. Limits: 5 a day per person, 30 a day in all.
+  The owner gets a Telegram message for each one.
+
 ## Hosting
 
 There is one hosted VoltWise for everyone; people sign up in the app and nobody deploys their own.
@@ -69,6 +74,10 @@ account. The Worker itself only needs these secrets, set in the Cloudflare dashb
 | `EMAIL_FROM` | for example `VoltWise <login@your-domain.com>`, on a domain verified in Resend |
 | `OWNER_EMAIL` | the address the owner signs in with |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | the owner's Telegram reports |
+| `GITHUB_REPO` | where reports go, as `owner/name` |
+| `GITHUB_TOKEN` | a fine-grained GitHub token for that repository only, with **Issues: Read and write**. It expires; without a working one, reports can't be sent |
+
+Without the two GitHub settings the app simply doesn't show the report form.
 
 After adding a file to `migrations/`, run `npx wrangler d1 migrations apply voltwise --remote` before
 merging: pushing to `main` doesn't change the database.
@@ -86,5 +95,5 @@ Never commit real account numbers, balances or email addresses. Settings are exp
 
 ## Tests
 
-`npm test` runs the Worker in Cloudflare's local runtime with a local database. Kıb-Tek, Resend and
+`npm test` runs the Worker in Cloudflare's local runtime with a local database. Kıb-Tek, Resend, GitHub and
 Telegram are replaced with stand-ins, so nothing real is contacted.

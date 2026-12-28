@@ -68,7 +68,7 @@ export function SignIn({ onDone }) {
 }
 
 // `current` is set when someone changes an existing number.
-export function MeterForm({ current, currentType, onDone, onCancel, onSignOut }) {
+export function MeterForm({ current, currentType, onDone, onCancel, onSignOut, onReport }) {
   const [account, setAccount] = useState("");
   const [type, setType] = useState(currentType || "prepaid");
   const [mine, setMine] = useState(false);
@@ -95,6 +95,7 @@ export function MeterForm({ current, currentType, onDone, onCancel, onSignOut })
       </form>
       <div className="gate-links">
         {onCancel && <button onClick={onCancel}>Cancel</button>}
+        {onReport && <button onClick={onReport}>Report a problem</button>}
         {onSignOut && <button onClick={onSignOut}>Sign out</button>}
       </div>
     </main>

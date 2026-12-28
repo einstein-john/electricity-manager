@@ -6,6 +6,7 @@ import Now from "./Now.js";
 import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
+import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
 import { api } from "./api.js";
 
@@ -17,6 +18,7 @@ export default function Page() {
   const [dark, setDark] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [changing, setChanging] = useState(false); // changing the electricity number
+  const [reporting, setReporting] = useState(false); // writing a bug report or feature request
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -51,13 +53,15 @@ export default function Page() {
 
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
-    setSignedOut(true); setData(null); setError(null); setChanging(false); go("now");
+    setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
   };
 
   if (signedOut) return <SignIn onDone={load} />;
+  const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
+  if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || changing)) {
     return <MeterForm current={data.account} currentType={data.type} onDone={async () => { await load(); setChanging(false); go("now"); }}
-      onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} />;
+      onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
   }
 
   return (
@@ -69,7 +73,7 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} />}
+        {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label="Now" icon={<Bolt />} />
