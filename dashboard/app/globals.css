@@ -79,23 +79,33 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
   .stats > div + div { padding-left: 14px; }
 }
 
-.pin { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 40px; }
-.pin-logo { width: 64px; height: 64px; border-radius: 18px; background: var(--accent); color: #fff; display: grid; place-items: center; margin-top: 4vh; }
-.pin-title { font-size: 30px; font-weight: 700; margin: 28px 0 0; }
-.pin-dots { display: flex; gap: 16px; margin-top: 32px; height: 16px; }
-.pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); transition: background .12s, border-color .12s; }
-.pin-dots span.on { background: var(--fg); border-color: var(--fg); }
-.pin-dots.shake { animation: shake .4s; }
-@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-.pin-msg { color: var(--muted); font-size: 17px; margin: 22px 0 0; min-height: 22px; text-align: center; }
-.pin-msg.err { color: var(--accent); }
-.keypad { display: grid; grid-template-columns: repeat(3, 80px); gap: 18px 28px; margin-top: 40px; }
-.key { width: 80px; height: 80px; border-radius: 50%; border: 1.5px solid var(--line); font-size: 30px; font-weight: 500; display: grid; place-items: center; transition: background .1s, transform .1s; }
-.key:active:not(:disabled) { background: var(--line); transform: scale(.95); }
-.key:disabled { opacity: .35; cursor: default; }
-.key-fn { border-color: transparent; color: var(--muted); }
-.key-ok { background: var(--accent); border-color: var(--accent); color: #fff; }
-.key-ok:active:not(:disabled) { background: var(--accent); }
+/* Signing in and setting the electricity number */
+.gate { display: flex; flex-direction: column; padding-top: 9vh; padding-bottom: 40px; }
+.pin-logo { width: 64px; height: 64px; border-radius: 18px; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.gate h1 { font-size: 30px; font-weight: 700; letter-spacing: -.01em; margin: 28px 0 0; }
+.gate > p { font-size: 18px; line-height: 1.45; color: var(--soft); margin: 12px 0 0; overflow-wrap: anywhere; }
+.gate b { color: var(--fg); font-weight: 600; }
+.gate form { margin-top: 32px; }
+.gate label:not(.check), .item-form label { display: block; font-size: 16px; font-weight: 500; margin-bottom: 8px; }
+.field { width: 100%; min-width: 0; height: 56px; padding: 0 16px; font: inherit; font-size: 19px; color: var(--fg); background: var(--bg); border: 1.5px solid var(--muted); border-radius: 14px; }
+.field.code { font-size: 26px; letter-spacing: .25em; font-variant-numeric: tabular-nums; }
+.primary { display: grid; place-items: center; width: 100%; height: 56px; margin-top: 20px; border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 19px; font-weight: 600; text-decoration: none; }
+.primary:disabled { opacity: .4; cursor: default; }
+.gate > .primary { margin-top: 32px; }
+.check { display: flex; gap: 14px; align-items: flex-start; margin-top: 22px; font-size: 17px; line-height: 1.45; cursor: pointer; }
+.check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--accent); }
+.form-err { margin: 14px 0 0; font-size: 16px; line-height: 1.45; color: var(--fg); padding-left: 12px; border-left: 3px solid var(--accent); }
+.gate-links { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 20px; }
+.gate-links button, .link { min-height: 44px; font-size: 17px; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
+.item .right .strong { display: block; color: var(--fg); font-size: 20px; font-weight: 500; white-space: nowrap; }
+.item .right .link { display: block; margin-left: auto; }
+.item .sub, .item .wrap { overflow-wrap: anywhere; }
+.link.danger { color: var(--fg); font-weight: 600; }
+.item-form { padding: 22px 0; border-bottom: 1.5px solid var(--line); }
+.inline { display: flex; gap: 10px; }
+.inline .primary { width: auto; margin: 0; padding: 0 22px; flex: none; }
+.lead { font-size: 17px; line-height: 1.45; color: var(--soft); margin: -6px 0 0; }
+.field:focus-visible, .primary:focus-visible, .link:focus-visible, .gate-links button:focus-visible, .check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .chev { display: grid; place-items: center; transition: transform .15s; }
 .chev.up { transform: rotate(180deg); }

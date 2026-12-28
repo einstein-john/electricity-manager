@@ -1,0 +1,192 @@
+// The API the dashboard calls for signed-in people (/app/*). Only the dashboard's server can
+// reach it: index.js has already checked the service token. The visitor's session comes in
+// x-session, and every query below is tied to that session's user.
+import { fetchAccount } from "./kibtek.js";
+import { channels, sendEmail } from "./notify.js";
+import { activeMeter, setMeter } from "./store.js";
+import { history, sendReport } from "./meter.js";
+import { json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
+
+const LOGIN_TTL = 15 * 60e3;
+const SESSION_TTL = 90 * 24 * 3600e3;
+const MAX_CODE_TRIES = 5;
+const LOGINS_PER_EMAIL = 5, LOGINS_PER_IP = 15; // an hour
+const LOOKUPS_PER_DAY = 5;
+
+export async function app(request, env, path) {
+  const route = `${request.method} ${path}`;
+  const body = request.method === "GET" ? {} : (await request.json().catch(() => null)) || {};
+  if (route === "POST /login") return login(env, body, request.headers.get("x-client-ip") || "unknown");
+  if (route === "POST /verify") return verify(env, body);
+
+  const session = request.headers.get("x-session") || "";
+  const hash = session ? await sha256(session) : "";
+  const user = hash && (await env.DB.prepare("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires_at > ?").bind(hash, Date.now()).first());
+  if (!user) return json({ error: "signed-out" }, 401);
+
+  if (route === "POST /logout") {
+    await env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash).run();
+    return json({ ok: true });
+  }
+  if (route === "PUT /meter") return putMeter(env, user, body);
+  if (path === "/members" && user.is_owner) return members(request.method, env, body);
+
+  const meter = await activeMeter(env.DB, user.id);
+  if (route === "GET /data") {
+    const to = channels(env, user);
+    const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env) };
+    return json({ user: me, channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
+  }
+  if (!meter) return json({ error: "Add your electricity number first" }, 409);
+  if (route === "PUT /limit") {
+    const limit = Number(body.limit);
+    if (typeof body.limit !== "number" || !(limit >= 0 && limit <= 100000)) return json({ error: "Enter an amount in TL" }, 400);
+    await env.DB.prepare("UPDATE meters SET low_limit = ? WHERE id = ?").bind(Math.round(limit * 100) / 100, meter.id).run();
+    return json({ ok: true });
+  }
+  if (route === "POST /report") {
+    const wait = await cooldown(env, meter);
+    if (wait) return json({ error: `A report was sent recently. Try again in ${Math.ceil(wait / 60)} min.` }, 429);
+    try {
+      const out = await sendReport(env, user, meter);
+      return json({ balance: out.reading.balance, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
+    } catch (e) {
+      console.error(e.message);
+      return json({ error: "Kıb-Tek didn't answer. Try again in a few minutes." }, 502);
+    }
+  }
+  return json({ error: "Not found" }, 404);
+}
+
+const isOpen = (env) => env.SIGNUP === "open";
+
+async function allowed(env, email) {
+  if (isOpen(env) || (email && email === lowerEmail(env.OWNER_EMAIL))) return true;
+  return Boolean(await env.DB.prepare("SELECT 1 FROM members WHERE email = ?").bind(email).first());
+}
+
+// Emails a sign-in link and a 6-digit code. The code is for people who use VoltWise from their
+// home screen, where a link would open in the browser instead. The answer is the same whether or
+// not the address is allowed, so this can't be used to find out who has an account.
+async function login(env, body, ip) {
+  const db = env.DB, now = Date.now();
+  const email = lowerEmail(body.email);
+  if (!validEmail(email)) return json({ error: "That email address doesn't look right" }, 400);
+  let origin;
+  try { origin = new URL(body.appUrl).origin; } catch { return json({ error: "appUrl required" }, 400); }
+
+  await db.prepare("DELETE FROM logins WHERE created_at < ?").bind(now - 24 * 3600e3).run();
+  const id = randomToken(), token = randomToken(), code = randomCode();
+  const [tokenHash, codeHash] = await Promise.all([sha256(token), sha256(`${id}:${code}`)]);
+  // Counting and recording in one statement, so parallel requests can't slip past the limits.
+  const saved = await db.prepare(
+    `INSERT INTO logins (id, email, token_hash, code_hash, ip, created_at, expires_at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+     WHERE (SELECT COUNT(*) FROM logins WHERE email = ?2 AND created_at > ?8) < ?9
+       AND (SELECT COUNT(*) FROM logins WHERE ip = ?5 AND created_at > ?8) < ?10`,
+  ).bind(id, email, tokenHash, codeHash, ip, now, now + LOGIN_TTL, now - 3600e3, LOGINS_PER_EMAIL, LOGINS_PER_IP).run();
+  if (!saved.meta.changes) return json({ error: "Too many sign-in emails. Try again in an hour." }, 429);
+
+  if (await allowed(env, email)) {
+    const link = `${origin}/signin#${token}`;
+    try {
+      await sendEmail(env, { to: [email], subject: `${code} is your VoltWise code`, ...loginEmail(link, code) });
+    } catch (e) {
+      console.error(e.message);
+      return json({ error: "The email couldn't be sent. Try again in a few minutes." }, 502);
+    }
+  }
+  return json({ id, inviteOnly: !isOpen(env) });
+}
+
+const loginEmail = (link, code) => ({
+  text: `Sign in to VoltWise:\n${link}\n\nOr type this code in the app: ${code}\n\nBoth work once, for 15 minutes. If you didn't ask for this, ignore this email.`,
+  html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#141414;max-width:440px">
+<p style="font-size:22px;font-weight:bold">Sign in to VoltWise</p>
+<p><a href="${link}" style="display:inline-block;background:#141414;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-weight:bold">Sign in</a></p>
+<p>Or type this code in the app:</p>
+<p style="font-size:32px;font-weight:bold;letter-spacing:6px;margin:0">${code}</p>
+<p style="color:#6b6b6b">Both work once, for 15 minutes. If you didn't ask for this, ignore this email.</p></div>`,
+});
+
+// Accepts {token} from the link, or {id, code} typed in the app. Either one uses up both.
+async function verify(env, body) {
+  const db = env.DB, now = Date.now();
+  let row = null;
+  if (typeof body.token === "string") {
+    row = await db.prepare("UPDATE logins SET used = 1 WHERE token_hash = ? AND used = 0 AND expires_at > ? RETURNING email").bind(await sha256(body.token), now).first();
+    if (!row) return json({ error: "This link has expired or was already used. Ask for a new one." }, 401);
+  } else if (typeof body.id === "string" && typeof body.code === "string") {
+    // The try is counted before the code is compared, so parallel guesses can't get extra tries.
+    const l = await db.prepare("UPDATE logins SET attempts = attempts + 1 WHERE id = ? AND used = 0 AND expires_at > ? AND attempts < ? RETURNING code_hash, attempts").bind(body.id, now, MAX_CODE_TRIES).first();
+    if (!l) return json({ error: "This code has expired. Ask for a new one.", expired: true }, 401);
+    if ((await sha256(`${body.id}:${body.code.replace(/\D/g, "")}`)) !== l.code_hash) return json({ error: "That code isn't right. Check the email and try again.", expired: l.attempts >= MAX_CODE_TRIES }, 401);
+    row = await db.prepare("UPDATE logins SET used = 1 WHERE id = ? AND used = 0 RETURNING email").bind(body.id).first();
+  }
+  // Asked again here: the invitation may have been taken back since the email went out.
+  if (!row || !(await allowed(env, row.email))) return json({ error: "Ask for a new sign-in email." }, 401);
+
+  const session = randomToken();
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, ?)").bind(crypto.randomUUID(), row.email, now),
+    db.prepare("INSERT OR IGNORE INTO members (email, added_at) VALUES (?, ?)").bind(row.email, now),
+    db.prepare("INSERT INTO sessions (hash, user_id, expires_at) SELECT ?, id, ? FROM users WHERE email = ?").bind(await sha256(session), now + SESSION_TTL, row.email),
+    db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
+  ]);
+  return json({ session, maxAge: SESSION_TTL / 1000 });
+}
+
+// Checks the number with Kıb-Tek before saving it. Kıb-Tek shows a balance to anyone who has the
+// number, so ownership can't be proven. What the app can do: ask the person to confirm it's
+// theirs, never show the name or address, and limit how many numbers one person can try.
+async function putMeter(env, user, body) {
+  const db = env.DB, now = Date.now();
+  const account = String(body.account ?? "").replace(/[\s*-]/g, "");
+  if (!/^\d{4,12}$/.test(account)) return json({ error: "Enter the digits of your electricity number" }, 400);
+  if (body.mine !== true) return json({ error: "Confirm that this is your meter" }, 400);
+  const current = await activeMeter(db, user.id);
+  if (current?.account === account) return json({ ok: true });
+
+  const day = now - 24 * 3600e3;
+  const counted = await db.prepare("INSERT INTO lookups (user_id, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM lookups WHERE user_id = ?1 AND t > ?3) < ?4").bind(user.id, now, day, LOOKUPS_PER_DAY).run();
+  if (!counted.meta.changes) return json({ error: "Too many numbers tried today. Try again tomorrow." }, 429);
+  await db.prepare("DELETE FROM lookups WHERE t < ?").bind(day).run();
+
+  let reading;
+  try {
+    reading = await fetchAccount(account, { attempts: 2, delays: [1500] });
+  } catch (e) {
+    console.error(e.message);
+    return json({ error: "Kıb-Tek didn't find a prepaid meter with this number. Check it, or try again in a few minutes. Postpaid (billed) accounts don't work yet." }, 422);
+  }
+  await setMeter(db, user.id, account, reading, now);
+  return json({ ok: true });
+}
+
+// The owner's guest list. Taking someone off signs them out and stops reading their meter.
+async function members(method, env, body) {
+  const db = env.DB;
+  const email = lowerEmail(body.email);
+  if (method === "PUT" || method === "DELETE") {
+    if (!validEmail(email)) return json({ error: "That email address doesn't look right" }, 400);
+    if (method === "PUT") await db.prepare("INSERT OR IGNORE INTO members (email, added_at) VALUES (?, ?)").bind(email, Date.now()).run();
+    else {
+      if (email === lowerEmail(env.OWNER_EMAIL)) return json({ error: "You can't remove yourself" }, 400);
+      await db.batch([
+        db.prepare("DELETE FROM members WHERE email = ?").bind(email),
+        db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
+        db.prepare("UPDATE meters SET active = 0 WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
+      ]);
+    }
+  } else if (method !== "GET") return json({ error: "Not found" }, 404);
+  const { results } = await db.prepare(
+    "SELECT m.email, u.id IS NOT NULL AS joined FROM members m LEFT JOIN users u ON u.email = m.email WHERE COALESCE(u.is_owner, 0) = 0 ORDER BY m.added_at",
+  ).all();
+  return json({ members: results.map((r) => ({ email: r.email, joined: Boolean(r.joined) })) });
+}
+
+async function cooldown(env, meter) {
+  const every = Number(env.REPORT_COOLDOWN_SECONDS || 300);
+  const last = meter.status.lastSent?.manual ? Date.parse(meter.status.lastSent.at) || 0 : 0;
+  return Math.max(0, Math.ceil(last / 1000 + every - Date.now() / 1000));
+}

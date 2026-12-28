@@ -38,7 +38,7 @@ export function dayKey(t, tz) {
 const sum = (xs, f) => r2(xs.reduce((s, x) => s + f(x), 0));
 
 export function derive(data, now = Date.now(), { payments = [], chargeAt = [] } = {}) {
-  const tz = data.timezone || "Europe/Istanbul";
+  const tz = data.timezone || "Europe/Athens";
   const readings = (data.readings || []).filter((r) => typeof r.balance === "number");
   const st = steps(readings, chargeAt);
   const latest = readings[readings.length - 1] || null;

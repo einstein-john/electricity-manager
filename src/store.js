@@ -1,0 +1,109 @@
+// Everything that touches the database (D1). Meters, readings and the one-time move from KV.
+import { KEEP_HOURS } from "./report.js";
+import { parse, lowerEmail } from "./util.js";
+
+const HOUR = 3600e3;
+const hydrate = (m) => m && { ...m, status: parse(m.status), corrections: cleanCorrections(parse(m.corrections)) || { payments: [], chargeAt: [] } };
+
+export const activeMeter = async (db, userId) => hydrate(await db.prepare("SELECT * FROM meters WHERE user_id = ? AND active = 1").bind(userId).first());
+export const owner = (db) => db.prepare("SELECT * FROM users WHERE is_owner = 1").first();
+export const nextHour = (now) => (Math.floor(now / HOUR) + 1) * HOUR;
+
+// Takes up to `limit` meters whose reading is due, longest-waiting first. Claiming moves them
+// 15 minutes on in the same statement, so overlapping runs never read a meter twice, and one
+// whose run dies is picked up again.
+export async function claimDue(db, now, limit) {
+  const { results } = await db.prepare(
+    `UPDATE meters SET next_read_at = ?1 WHERE id IN
+       (SELECT id FROM meters WHERE active = 1 AND next_read_at <= ?2 ORDER BY next_read_at, id LIMIT ?3)
+     RETURNING *`,
+  ).bind(now + 15 * 60e3, now, limit).all();
+  return results.map(hydrate);
+}
+
+export const usersById = async (db, ids) => {
+  if (!ids.length) return new Map();
+  const { results } = await db.prepare(`SELECT * FROM users WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+  return new Map(results.map((u) => [u.id, u]));
+};
+
+export const saveStatus = (db, meterId, status) => db.prepare("UPDATE meters SET status = ? WHERE id = ?").bind(JSON.stringify(status), meterId).run();
+export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET next_read_at = ? WHERE id = ?").bind(at, meterId).run();
+
+export const addReading = (db, meterId, t, reading) => db.batch([
+  db.prepare("INSERT OR REPLACE INTO readings (meter_id, t, b, active) VALUES (?, ?, ?, ?)").bind(meterId, t, reading.balance, reading.active ? 1 : 0),
+  db.prepare("DELETE FROM readings WHERE meter_id = ? AND t < ?").bind(meterId, t - KEEP_HOURS * HOUR),
+]);
+
+export async function getReadings(db, meterId, since = 0) {
+  const { results } = await db.prepare("SELECT t, b FROM readings WHERE meter_id = ? AND t >= ? ORDER BY t").bind(meterId, since).all();
+  return results;
+}
+
+// Makes this number the person's active meter. A number they had before comes back with its history.
+export async function setMeter(db, userId, account, reading, now, type = "prepaid") {
+  const status = { lastRunAt: new Date(now).toISOString(), lastOk: true, lastError: null, warningLimit: reading.warningLimit };
+  const [, , row] = await db.batch([
+    db.prepare("UPDATE meters SET active = 0 WHERE user_id = ? AND NOT (account = ? AND type = ?)").bind(userId, account, type),
+    db.prepare(
+      `INSERT INTO meters (id, user_id, account, type, active, next_read_at, status) VALUES (?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (user_id, account, type) DO UPDATE SET active = 1, next_read_at = excluded.next_read_at, status = excluded.status`,
+    ).bind(crypto.randomUUID(), userId, account, type, nextHour(now), JSON.stringify(status)),
+    db.prepare("SELECT id FROM meters WHERE user_id = ? AND active = 1").bind(userId),
+  ]);
+  await addReading(db, row.results[0].id, now, reading);
+}
+
+export function cleanCorrections(c) {
+  if (!c || typeof c !== "object") return null;
+  const iso = (t) => typeof t === "string" && !Number.isNaN(Date.parse(t));
+  const payments = Array.isArray(c.payments) ? c.payments : [];
+  const chargeAt = Array.isArray(c.chargeAt) ? c.chargeAt : [];
+  if (!payments.every((p) => p && iso(p.time) && typeof p.paid === "number" && (p.cleared === undefined || typeof p.cleared === "number"))) return null;
+  if (!chargeAt.every(iso)) return null;
+  return {
+    payments: payments.map((p) => ({ time: p.time, paid: p.paid, cleared: p.cleared || 0, ...(typeof p.note === "string" ? { note: p.note.slice(0, 200) } : {}) })),
+    chargeAt,
+  };
+}
+
+// First run on the new database: creates the owner and copies the single-meter data out of KV.
+// It's one transaction and the meta row can only be inserted once, so it can't half-finish or
+// run twice. KV is left as it was. OWNER_EMAIL can be set or changed later.
+let ready = null;
+export async function ensureOwner(env) {
+  const db = env.DB;
+  const email = lowerEmail(env.OWNER_EMAIL) || null;
+  if (ready === db) return;
+  let me = await owner(db);
+  if (!me) {
+    const kv = env.READINGS;
+    const [account, history, status, corrections] = kv
+      ? await Promise.all([kv.get("account"), kv.get("history", "json"), kv.get("status", "json"), kv.get("corrections", "json")])
+      : [];
+    const number = account || env.ACCOUNT_NUMBER;
+    const userId = crypto.randomUUID(), meterId = crypto.randomUUID();
+    const work = [
+      db.prepare("INSERT INTO meta (key, value) VALUES ('owner_created', ?)").bind(new Date().toISOString()),
+      db.prepare("INSERT INTO users (id, email, is_owner, created_at) VALUES (?, ?, 1, ?)").bind(userId, email, Date.now()),
+    ];
+    if (number) {
+      work.push(
+        db.prepare("INSERT INTO meters (id, user_id, account, low_limit, status, corrections) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(meterId, userId, number, Number(env.LOW_BALANCE_TL) || null, JSON.stringify(status || {}), JSON.stringify(cleanCorrections(corrections) || {})),
+        db.prepare("INSERT OR IGNORE INTO readings (meter_id, t, b) SELECT ?1, value ->> 't', value ->> 'b' FROM json_each(?2)").bind(meterId, JSON.stringify(history || [])),
+      );
+    }
+    try { await db.batch(work); } catch (e) { if (!(await owner(db))) throw e; } // another run got there first
+    me = await owner(db);
+  }
+  if (email && me.email !== email) {
+    // If that address already signed up as an ordinary user, the owner's login wins.
+    await db.batch([
+      db.prepare("UPDATE users SET email = NULL WHERE email = ? AND is_owner = 0").bind(email),
+      db.prepare("UPDATE users SET email = ? WHERE id = ?").bind(email, me.id),
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(me.id),
+    ]);
+  }
+  ready = db;
+}

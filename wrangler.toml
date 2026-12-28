@@ -10,37 +10,46 @@ keep_vars = true
 # previews get no storage, tokens or variables, so they can't touch the live data or send messages.
 previews = {}
 
-# Every hour, on the hour (UTC): records a reading; Telegram only every REPORT_EVERY_HOURS
+# Every 5 minutes: reads up to 6 meters that are due (see BATCH in src/meter.js). Each meter is
+# read about once an hour, and again after 20 minutes if Kıb-Tek didn't answer.
 [triggers]
-crons = ["0 * * * *", "20 * * * *", "40 * * * *"]  # :20/:40 only retry a failed hourly reading
+crons = ["*/5 * * * *"]
 
-# Stores the last reading so each report can show usage since the previous hour.
-# Already created in your Cloudflare account (electricity-monitor-READINGS).
+# Accounts, meters and readings. The tables are in migrations/; after changing them run
+#   npx wrangler d1 migrations apply voltwise --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "voltwise"
+database_id = "13c6d339-b945-4235-87f3-fb3f98fb946b"
 
+# The single-meter version kept its data here. It's copied into the database once and is
+# otherwise unused; kept as a backup.
 [[kv_namespaces]]
 binding = "READINGS"
 id = "28ae2c01220a4220a4686b4170072d69"
 
-# Per-IP rate limit for the HTTP endpoints: 30 requests per 60 s.
+# 30 requests per 60 s for each visitor.
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1001"
 simple = { limit = 30, period = 60 }
 
 [vars]
-# The Kıb-Tek account number is kept privately in KV, not here:
-#   curl -X PUT "https://<worker>/account?token=<TRIGGER_TOKEN>" --data '{"accountNumber":"..."}'
-# (an ACCOUNT_NUMBER variable set in the Cloudflare dashboard also works as a fallback).
-TIMEZONE = "Europe/Istanbul"   # Northern Cyprus local time
-# Extra alert when the balance falls below this (TL). Leave empty to use Kıb-Tek's own warning limit.
+# Who can sign up: "invite" (only addresses the owner adds in the app) or "open" (anyone).
+SIGNUP = "invite"
+TIMEZONE = "Europe/Athens"   # Northern Cyprus local time (UTC+2 in winter, UTC+3 in summer)
+# The owner's warning level (TL) when their meter is first copied over. Everyone, the owner
+# included, changes theirs in the app; new people start with Kıb-Tek's own limit.
 LOW_BALANCE_TL = "200"
-# Telegram report every N hours (local 00/06/12/18 for 6). Readings are still taken hourly,
-# and a low-balance or error alert is sent straight away the first time it happens.
+# The owner's Telegram report every N hours (local 00/06/12/18 for 6). Low-balance alerts go out
+# straight away the first time it happens.
 REPORT_EVERY_HOURS = "6"
-# Minimum seconds between manual /report calls (protects you from Telegram spam).
+# Minimum seconds between reports sent by hand.
 REPORT_COOLDOWN_SECONDS = "300"
 
-# Secrets (set with `npx wrangler secret put NAME`, never put them here):
-#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID       -> Telegram reports (recommended)
-#   RESEND_API_KEY, REPORT_EMAIL_TO, REPORT_EMAIL_FROM -> optional email reports
-#   TRIGGER_TOKEN                               -> enables /status and /report (they are off without it)
+# Secrets (add them in the Cloudflare dashboard or with `npx wrangler secret put NAME`, never here):
+#   TRIGGER_TOKEN                        -> shared with the dashboard; nothing works without it
+#   RESEND_API_KEY, EMAIL_FROM           -> sign-in emails, and alerts for everyone but the owner
+#   OWNER_EMAIL                          -> the login that gets the existing meter and the guest list
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID -> the owner's Telegram reports
+#   REPORT_EMAIL_TO                      -> optional: also email the owner's reports here

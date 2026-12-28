@@ -3,13 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Hourly Kıb-Tek prepaid electricity balance monitor on Cloudflare Workers",
+  "description": "Kıb-Tek prepaid electricity monitor for several people, on Cloudflare Workers",
   "scripts": {
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {
+    "miniflare": "^5.20261217.1",
     "wrangler": "^4.0.0"
   }
 }

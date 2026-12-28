@@ -2,34 +2,23 @@
 
 Next.js dashboard for the electricity Worker, built from the VoltWise designs in UX Pilot:
 **Now** (balance, how long it lasts, yesterday, last 7 days), **History** (daily average, a bar per
-day for the week or month, and the money details behind a tap) and **Alerts** (send a Telegram report now, limit, last alert).
+day for the week or month, and the money details behind a tap) and **Alerts** (send a report now, warning level, electricity number, sign out, and the owner's guest list).
 
-It never scrapes Kıb-Tek itself. It reads the Worker's stored hourly readings (`/history`),
-cached for 5 minutes, so it adds almost nothing to Worker usage. The Worker token stays on
-the server; the browser only talks to this app's `/api/*` routes.
+It never contacts Kıb-Tek itself. The browser talks to this app's `/api/*` routes, and those call the
+Worker's `/app/*` API with the service token, which stays on the server. Answers are private to the
+signed-in person and are never cached.
 
-## PIN lock
+## Signing in
 
-The app opens on a PIN keypad (no browser password prompt). The PIN is checked on the server,
-and a signed, HttpOnly session cookie keeps you unlocked for 30 days ("Lock dashboard" on the
-Alerts tab signs you out; changing the PIN signs everyone out).
+People enter their email and get a link and a 6-digit code (see the main README). The link opens
+`/signin`, which waits for a tap so that mail scanners opening links can't use it up. The session
+is a random token in an HttpOnly cookie and lasts 90 days.
 
-Every wrong PIN is counted per IP in the Worker's KV. **After 10 wrong tries that IP is blocked**
-(even the right PIN is refused) until you remove it:
+## Hosting
 
-- `https://your-worker.example.com/auth/blocked?token=<TRIGGER_TOKEN>`: list blocked IPs
-- `https://your-worker.example.com/auth/unblock?ip=<IP>&token=<TRIGGER_TOKEN>`: unblock one
-- or Cloudflare dashboard → Storage → KV → `electricity-monitor-READINGS` → delete the `blocked:<IP>` key
-
-## Deploy on Vercel
-
-1. New Project → import `<you>/electricity-manager` → **Root Directory: `dashboard`**.
-2. Environment variables (see `.env.example`):
-   - `WORKER_URL` = `https://your-worker.example.com`
-   - `TRIGGER_TOKEN` = same value as the Worker's `TRIGGER_TOKEN` secret
-   - `DASHBOARD_PIN` = the PIN for the keypad
-   - `TIMEZONE` = `Europe/Istanbul`
-3. Deploy.
+Vercel deploys this folder from `main`. Its environment variables (see `.env.example`): `WORKER_URL`,
+`TRIGGER_TOKEN` (same as the Worker's), `TIMEZONE`, and `APP_URL` (this app's address, used in the
+sign-in links).
 
 Kıb-Tek only exposes the balance in TL, so usage is shown as TL spent (balance drops
 between hourly readings); a rise in balance is recorded as a top-up.
