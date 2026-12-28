@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
 import { PAYMENTS, CHARGE_AT } from "../lib/events.js";
+import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 
 const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -45,6 +46,7 @@ export default function Page() {
   };
 
   const d = useMemo(() => (data ? derive(data, Date.now(), { payments: PAYMENTS, chargeAt: CHARGE_AT }) : null), [data]);
+  const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
 
   if (locked) return <PinScreen onUnlock={load} />;
@@ -56,8 +58,10 @@ export default function Page() {
       <main className="app">
         {error && <div className="err-box">Couldn't load data: {error}</div>}
         {!d && !error && <p className="updated">Loading…</p>}
-        {d && tab === "now" && <Now d={d} data={data} theme={theme} onRefresh={load} loading={loading} />}
-        {d && tab === "history" && <History d={d} theme={theme} />}
+        {d && tab === "now" && !postpaid && <Now d={d} data={data} theme={theme} onRefresh={load} loading={loading} />}
+        {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={<button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>} />}
+        {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
+        {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
         {d && tab === "alerts" && <Alerts d={d} data={data} theme={theme} onSent={load} onLock={lock} />}
       </main>
       <nav className="nav"><div className="nav-in">
@@ -228,6 +232,7 @@ function History({ d, theme }) {
 function Alerts({ d, data, theme, onSent, onLock }) {
   const [state, setState] = useState({ busy: false, msg: null, err: false });
   const st = data.status || {};
+  const postpaid = data.type === "postpaid";
   const send = async () => {
     setState({ busy: true, msg: null, err: false });
     try {
@@ -236,7 +241,7 @@ function Alerts({ d, data, theme, onSent, onLock }) {
       if (r.status === 429) throw new Error(j.error || "Sent recently. Try again in a few minutes.");
       if (!r.ok) throw new Error(j.error || `Failed (HTTP ${r.status})`);
       if (!j.sent?.length) throw new Error(j.errors?.[0] || "Nothing was sent");
-      setState({ busy: false, msg: `Sent. Balance ${tl(j.balance)} TL.`, err: false });
+      setState({ busy: false, msg: postpaid ? "Sent." : `Sent. Balance ${tl(j.balance)} TL.`, err: false });
       onSent();
     } catch (e) { setState({ busy: false, msg: e.message, err: true }); }
   };
@@ -256,13 +261,13 @@ function Alerts({ d, data, theme, onSent, onLock }) {
           <div className="grow"><div className="t">Telegram</div><div className="sub">Delivery channel</div></div>
           <div className="right">{data.channels?.telegram ? "Connected" : "Not set up"}</div></div>
         <div className="item"><span className="ic"><Gauge /></span>
-          <div className="grow"><div className="t">Warning limit</div><div className="sub">Alert sounds below this balance</div></div>
-          <div className="right strong">{d.limit ?? "–"}</div></div>
+          <div className="grow"><div className="t">{postpaid ? "Cut-off limit" : "Warning limit"}</div><div className="sub">{postpaid ? "Power is cut when overdue bills pass this" : "Alert sounds below this balance"}</div></div>
+          <div className="right strong">{(postpaid ? data.cutoffTl : d.limit) ?? "–"}</div></div>
         <div className="item"><span className="ic"><Clock /></span>
-          <div className="grow"><div className="t">Last alert</div><div className="sub">Low balance notice</div></div>
+          <div className="grow"><div className="t">Last alert</div><div className="sub">{postpaid ? "Bill or meter notice" : "Low balance notice"}</div></div>
           <div className="right">{fmtWhen(st.lastLowAlertAt, d.tz)}</div></div>
         <div className="item"><span className="ic"><Clock /></span>
-          <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : "Every 6 hours"}</div></div>
+          <div className="grow"><div className="t">Last report</div><div className="sub">{st.lastSent?.manual ? "Sent from here" : postpaid ? "When something changes" : "Every 6 hours"}</div></div>
           <div className="right">{fmtWhen(st.lastSent?.at, d.tz)}</div></div>
         <button className="item" style={{ width: "100%", textAlign: "left" }} onClick={onLock}>
           <span className="ic"><LockIcon /></span>
