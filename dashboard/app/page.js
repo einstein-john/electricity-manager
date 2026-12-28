@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
-import { PAYMENTS, CHARGE_AT } from "../lib/events.js";
 
 const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -44,7 +43,7 @@ export default function Page() {
     try { localStorage.theme = next ? "dark" : "light"; } catch {}
   };
 
-  const d = useMemo(() => (data ? derive(data, Date.now(), { payments: PAYMENTS, chargeAt: CHARGE_AT }) : null), [data]);
+  const d = useMemo(() => (data ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
 
   if (locked) return <PinScreen onUnlock={load} />;

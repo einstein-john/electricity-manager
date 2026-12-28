@@ -5,7 +5,7 @@ and sends you a report: current balance, how much you used in the last hour and 
 top-ups, roughly how long the balance will last, and a warning when you reach your limit.
 
 It reads the same public page as https://online.kibtek.com → "Ön Ödemeli İşlemler"
-(enter account number → balance). No login is needed. Account: **00123456**.
+(enter account number → balance). No login is needed. Set your account number in `ACCOUNT_NUMBER`.
 
 Example report:
 
@@ -64,7 +64,7 @@ notifications unless the balance is low, so they don't buzz you all day.
 
 | Var | Default | Meaning |
 |---|---|---|
-| `ACCOUNT_NUMBER` | `00123456` | Kıb-Tek account number (without the `*`) |
+| `ACCOUNT_NUMBER` | (yours) | Kıb-Tek account number (without the `*`) |
 | `TIMEZONE` | `Europe/Istanbul` | Time zone used in reports |
 | `LOW_BALANCE_TL` | `200` | Alert threshold; empty uses Kıb-Tek's own warning limit |
 | `REPORT_COOLDOWN_SECONDS` | `300` | Minimum gap between manual `/report` calls |

@@ -4,7 +4,8 @@
 // - A rise of TOPUP_MIN or more is a top-up (payment); a smaller rise is an unexplained credit.
 //   A top-up made while the balance was negative first clears that debt: `paid` is what was paid,
 //   `cleared` the part that went to the negative balance, `amount` what was left to use.
-// User corrections (lib/events.js) are passed in by the page; tests pass their own.
+// User corrections (payments not seen as a rise, drops that were charges) come from the
+// Worker's KV via /history, never from the code; the page passes them in.
 
 const H = 3600e3;
 const r2 = (n) => Math.round(n * 100) / 100;
