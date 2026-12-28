@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { derive, period, fmtLeft, fmtWhen, ago } from "../lib/derive.js";
-import { PAYMENTS, CHARGE_AT } from "../lib/events.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 
 const signed = (n) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}`;
@@ -45,7 +44,7 @@ export default function Page() {
     try { localStorage.theme = next ? "dark" : "light"; } catch {}
   };
 
-  const d = useMemo(() => (data ? derive(data, Date.now(), { payments: PAYMENTS, chargeAt: CHARGE_AT }) : null), [data]);
+  const d = useMemo(() => (data ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
 

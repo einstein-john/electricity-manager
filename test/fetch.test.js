@@ -146,8 +146,8 @@ test("a page for a different account is rejected and retried", async () => {
   const { fetchAccount } = await import("../src/kibtek.js");
   const page = (acc, bal) => `<script id="__NEXT_DATA__">{"props":{"pageProps":{"account":{"sAccNo":"${acc}","sPrepaid":true,"sCounterStatus":1,"dPrepaidLimit":"400","dPrepaidBalance":"${bal}"}}}}</script>`;
   let calls = 0;
-  globalThis.fetch = async () => new Response(++calls === 1 ? page("00999999", 512.30) : page("00123456", 350));
-  assert.equal((await fetchAccount("00123456", { delays: [0, 0] })).balance, 350);
+  globalThis.fetch = async () => new Response(++calls === 1 ? page("00999999", 512.30) : page("00123456", 300.25));
+  assert.equal((await fetchAccount("00123456", { delays: [0, 0] })).balance, 300.25);
   globalThis.fetch = async () => new Response(page("00999999", 512.30));
   await assert.rejects(fetchAccount("00123456", { attempts: 2, delays: [0] }), /different account/);
 });
