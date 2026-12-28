@@ -6,6 +6,10 @@ compatibility_date = "2026-12-01"
 # so tokens never have to be committed to this repo.
 keep_vars = true
 
+# Cloudflare builds a preview of every branch and needs this setting. It's empty on purpose:
+# previews get no storage, tokens or variables, so they can't touch the live data or send messages.
+previews = {}
+
 # Every hour, on the hour (UTC): records a reading; Telegram only every REPORT_EVERY_HOURS
 [triggers]
 crons = ["0 * * * *", "20 * * * *", "40 * * * *"]  # :20/:40 only retry a failed hourly reading

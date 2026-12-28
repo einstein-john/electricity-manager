@@ -149,3 +149,4 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .hx-help dt { font-weight: 600; }
 .hx-help dd { margin: 2px 0 18px; color: var(--soft); }
 .hx-hero + h2 { margin-top: 40px; }
+.hx-day:focus-visible, .hx-head:focus-visible, .seg button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
