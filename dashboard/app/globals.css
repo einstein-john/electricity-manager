@@ -84,6 +84,7 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 /* Signing in and setting the electricity number */
 .gate { display: flex; flex-direction: column; padding-top: 9vh; padding-bottom: 40px; }
 .pin-logo { width: 64px; height: 64px; border-radius: 18px; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.gate-top { display: flex; justify-content: space-between; align-items: flex-start; }
 .gate h1 { font-size: 30px; font-weight: 700; letter-spacing: -.01em; margin: 28px 0 0; }
 .gate > p { font-size: 18px; line-height: 1.45; color: var(--soft); margin: 12px 0 0; overflow-wrap: anywhere; }
 .gate b { color: var(--fg); font-weight: 600; }

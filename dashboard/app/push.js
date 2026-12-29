@@ -1,5 +1,6 @@
 // Notifications on this device: what the browser supports, and turning them on and off.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
 
 const bytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -80,7 +81,7 @@ export function usePush(key, email) {
     let answer;
     try { answer = await askPermission(() => setQuiet(true)); } finally { setQuiet(false); }
     if (answer === "denied") return setState("blocked");
-    if (answer !== "granted") throw new Error("Your browser didn't get an Allow. Tap Turn on again and choose Allow, or allow notifications under the icon to the left of the web address.");
+    if (answer !== "granted") throw new Error(t("Your browser didn't get an Allow. Tap Turn on again and choose Allow, or allow notifications under the icon to the left of the web address."));
     let sub;
     try {
       await navigator.serviceWorker.register("/sw.js");
@@ -89,7 +90,7 @@ export function usePush(key, email) {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
     } catch (e) {
       console.error(e);
-      throw new Error(`This browser couldn't turn notifications on. Close it completely, open it and try again. (${e.name}: ${e.message})`);
+      throw new Error(t("This browser couldn't turn notifications on. Close it completely, open it and try again. ({error})", { error: `${e.name}: ${e.message}` }));
     }
     try {
       const { keys } = sub.toJSON();

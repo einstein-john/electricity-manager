@@ -2,13 +2,14 @@
 // reach it: index.js has already checked the service token. The visitor's session comes in
 // x-session, and every query below is tied to that session's user.
 import { feedbackReady, sendFeedback } from "./feedback.js";
+import { isLang, translator } from "./i18n.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
 import { pushDevice, vapid } from "./push.js";
-import { activeMeter, deleteUser, setMeter } from "./store.js";
+import { activeMeter, deleteUser, saveLang, setMeter } from "./store.js";
 import { botFor, describe, telegramSetup } from "./telegram.js";
 import { history, sendReport, skipOldAlerts } from "./meter.js";
-import { json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
+import { fail, json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
 
 const LOGIN_TTL = 15 * 60e3;
 const SESSION_TTL = 90 * 24 * 3600e3;
@@ -20,7 +21,8 @@ const LOOKUPS_PER_DAY = 5;
 export async function app(request, env, path) {
   const route = `${request.method} ${path}`;
   const body = request.method === "GET" ? {} : (await request.json().catch(() => null)) || {};
-  if (route === "POST /login") return login(env, body, request.headers.get("x-client-ip") || "unknown");
+  const lang = isLang(request.headers.get("x-lang")) ? request.headers.get("x-lang") : null; // what the app is shown in
+  if (route === "POST /login") return login(env, body, lang, request.headers.get("x-client-ip") || "unknown");
   if (route === "POST /verify") return verify(env, body);
 
   const session = request.headers.get("x-session") || "";
@@ -41,6 +43,11 @@ export async function app(request, env, path) {
     await deleteUser(env.DB, user);
     return json({ ok: true });
   }
+  if (route === "PUT /lang") {
+    if (!isLang(body.lang)) return json({ error: "Not found" }, 404);
+    await saveLang(env.DB, user.id, body.lang);
+    return json({ ok: true });
+  }
   if (route === "PUT /meter") return putMeter(env, user, body);
   if (route === "POST /feedback") return sendFeedback(env, user, body);
   if (path === "/push") return pushDevice(env, user, hash, request.method, body);
@@ -49,8 +56,9 @@ export async function app(request, env, path) {
 
   const meter = await activeMeter(env.DB, user.id);
   if (route === "GET /data") {
+    if (!user.lang && lang) { user.lang = lang; await saveLang(env.DB, user.id, lang); }
     const bot = await botFor(env, user), to = channels(env, user, bot);
-    const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env) };
+    const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env), lang: user.lang };
     return json({ user: me, feedback: feedbackReady(env), pushKey: (await vapid(env.DB)).publicKey, telegram: describe(env, user, bot), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
   }
   if (!meter) return json({ error: "Add your electricity number first" }, 409);
@@ -62,7 +70,7 @@ export async function app(request, env, path) {
   }
   if (route === "POST /report") {
     const wait = await cooldown(env, meter);
-    if (wait) return json({ error: `A report was sent recently. Try again in ${Math.ceil(wait / 60)} min.` }, 429);
+    if (wait) return fail(429, "A report was sent recently. Try again in {n} min.", { n: Math.ceil(wait / 60) });
     try {
       const out = await sendReport(env, user, meter);
       return json({ balance: out.reading.balance, due: out.reading.due, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
@@ -87,7 +95,7 @@ async function allowed(env, email) {
 // Emails a sign-in link and a 6-digit code. The code is for people who use VoltWise from their
 // home screen, where a link would open in the browser instead. The answer is the same whether or
 // not the address is allowed, so this can't be used to find out who has an account.
-async function login(env, body, ip) {
+async function login(env, body, lang, ip) {
   const db = env.DB, now = Date.now();
   const email = lowerEmail(body.email);
   if (!validEmail(email)) return json({ error: "That email address doesn't look right" }, 400);
@@ -114,8 +122,9 @@ async function login(env, body, ip) {
       if (n > NEW_EMAILS_PER_DAY) return json({ error: "Too many people are signing up today. Try again tomorrow." }, 429);
     }
     const link = `${origin}/signin#${token}`;
+    const t = translator(lang);
     try {
-      await sendEmail(env, { to: [email], subject: `${code} is your VoltWise code`, ...loginEmail(link, code) });
+      await sendEmail(env, { to: [email], subject: t("{code} is your VoltWise code", { code }), ...loginEmail(link, code, t) });
     } catch (e) {
       console.error(e.message);
       return json({ error: "The email couldn't be sent. Try again in a few minutes." }, 502);
@@ -124,17 +133,18 @@ async function login(env, body, ip) {
   return json({ id, inviteOnly: !isOpen(env) });
 }
 
-const loginEmail = (link, code) => ({
-  text: `Sign in to VoltWise:\n${link}\n\nOr type this code in the app: ${code}\n\nBoth work once, for 15 minutes. If you didn't ask for this, ignore this email.`,
+const loginEmail = (link, code, t) => ({
+  text: `${t("Sign in to VoltWise")}:\n${link}\n\n${t("Or type this code in the app:")} ${code}\n\n${t("Both work once, for 15 minutes. If you didn't ask for this, ignore this email.")}`,
   html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#141414;max-width:440px">
-<p style="font-size:22px;font-weight:bold">Sign in to VoltWise</p>
-<p><a href="${link}" style="display:inline-block;background:#141414;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-weight:bold">Sign in</a></p>
-<p>Or type this code in the app:</p>
+<p style="font-size:22px;font-weight:bold">${t("Sign in to VoltWise")}</p>
+<p><a href="${link}" style="display:inline-block;background:#141414;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-weight:bold">${t("Sign in")}</a></p>
+<p>${t("Or type this code in the app:")}</p>
 <p style="font-size:32px;font-weight:bold;letter-spacing:6px;margin:0">${code}</p>
-<p style="color:#6b6b6b">Both work once, for 15 minutes. If you didn't ask for this, ignore this email.</p></div>`,
+<p style="color:#6b6b6b">${t("Both work once, for 15 minutes. If you didn't ask for this, ignore this email.")}</p></div>`,
 });
 
-// Accepts {token} from the link, or {id, code} typed in the app. Either one uses up both.
+// Accepts {token} from the link, or {id, code} typed in the app. Either one uses up both. `lang` comes
+// along if the person chose a language before signing in.
 async function verify(env, body) {
   const db = env.DB, now = Date.now();
   let row = null;
@@ -158,6 +168,10 @@ async function verify(env, body) {
     db.prepare("INSERT INTO sessions (hash, user_id, expires_at) SELECT ?, id, ? FROM users WHERE email = ?").bind(await sha256(session), now + SESSION_TTL, row.email),
     db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
   ]);
+  if (isLang(body.lang)) {
+    const { id } = await db.prepare("SELECT id FROM users WHERE email = ?").bind(row.email).first();
+    await saveLang(db, id, body.lang);
+  }
   return json({ session, maxAge: SESSION_TTL / 1000 });
 }
 

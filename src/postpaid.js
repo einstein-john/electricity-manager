@@ -2,6 +2,7 @@
 // status and, at most, an amount to pay. The bills themselves need a login with phone number, ID
 // number and a verification code, so bills and payments are worked out from changes in the amount.
 
+import { translator } from "./i18n.js";
 import { round2 } from "./kibtek.js";
 
 const DAY = 24 * 3600e3;
@@ -69,37 +70,39 @@ export function postpaidAlerts(a, now = Date.now()) {
   return out;
 }
 
-export function buildPostpaidReport(reading, a, alerts, env, now = new Date()) {
+export function buildPostpaidReport(reading, a, alerts, env, now = new Date(), t = translator()) {
   const tz = env.TIMEZONE || "Europe/Istanbul";
-  const fmt = (t, o) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...o }).format(new Date(t));
-  const day = (t) => fmt(t, { day: "numeric", month: "short" });
-  const tl = (n) => `${n.toFixed(2)} TL`;
+  const fmt = (at, o) => new Intl.DateTimeFormat(t.locale, { timeZone: tz, ...o }).format(new Date(at));
+  const day = (at) => fmt(at, { day: "numeric", month: "short" });
+  const { tl } = t;
   const low = reading.active === false || a.overdue > 0 || alerts.some((x) => ["bill", "soon", "cut"].includes(x.kind));
 
   const text = {
-    bill: (x) => `New bill: ${tl(x.amount)}`,
-    payment: (x) => `Payment received: ${tl(x.amount)}`,
-    soon: (x) => `${tl(x.amount)} is due by about ${day(x.dueBy)}`,
-    overdue: (x) => `${tl(x.amount)} has passed its ${BILL_DAYS}-day payment period`,
-    cut: () => "The meter is no longer active",
-    restored: () => "The meter is active again",
+    bill: (x) => t("New bill: {amount}", { amount: tl(x.amount) }),
+    payment: (x) => t("Payment received: {amount}", { amount: tl(x.amount) }),
+    soon: (x) => t("{amount} is due by about {day}", { amount: tl(x.amount), day: day(x.dueBy) }),
+    overdue: (x) => t("{amount} has passed its {days}-day payment period", { amount: tl(x.amount), days: BILL_DAYS }),
+    cut: () => t("The meter is no longer active"),
+    restored: () => t("The meter is active again"),
   };
 
-  const lines = [`${low ? "⚠️" : "⚡"} Electricity bill, ${fmt(now, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`];
-  lines.push(`Account ${reading.accountNumber}, postpaid${reading.active === null ? "" : reading.active ? " (active)" : " (NOT ACTIVE)"}`, "");
+  const when = fmt(now, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const lines = [`${low ? "⚠️" : "⚡"} ${t("Electricity bill, {when}", { when })}`];
+  const account = { account: reading.accountNumber };
+  lines.push(reading.active === null ? t("Account {account}, postpaid", account) : reading.active ? t("Account {account}, postpaid (active)", account) : t("Account {account}, postpaid (NOT ACTIVE)", account), "");
   if (alerts.length) lines.push(...alerts.map((x) => text[x.kind](x)), "");
-  lines.push(reading.due === null ? "Amount to pay: not shown by Kıb-Tek" : `Amount to pay: ${tl(reading.due)}`);
-  if (reading.due !== null && a.nextDueBy) lines.push(`Next due date: about ${day(a.nextDueBy)}`);
-  if (a.overdue > 0) lines.push(`Overdue: ${tl(a.overdue)}. Kıb-Tek cuts the power when overdue bills pass ${tl(CUTOFF_TL)}.`);
+  lines.push(reading.due === null ? t("Amount to pay: not shown by Kıb-Tek") : t("Amount to pay: {amount}", { amount: tl(reading.due) }));
+  if (reading.due !== null && a.nextDueBy) lines.push(t("Next due date: about {day}", { day: day(a.nextDueBy) }));
+  if (a.overdue > 0) lines.push(t("Overdue: {amount}. Kıb-Tek cuts the power when overdue bills pass {limit}.", { amount: tl(a.overdue), limit: tl(CUTOFF_TL) }));
 
   // For a lock screen: `body` has no amounts, `detail` is for people who chose to see them.
-  const plain = { bill: "New bill", payment: "Payment received", soon: "A bill is due soon", overdue: "A bill is overdue", cut: "The meter is no longer active", restored: "The meter is active again" };
+  const plain = { bill: t("New bill"), payment: t("Payment received"), soon: t("A bill is due soon"), overdue: t("A bill is overdue"), cut: t("The meter is no longer active"), restored: t("The meter is active again") };
   const push = {
-    title: alerts.length === 1 ? plain[alerts[0].kind] : "Electricity update",
-    body: alerts.length === 1 ? "Tap to see the details." : `${[...new Set(alerts.map((x) => plain[x.kind]))].join(". ")}.`,
+    title: alerts.length === 1 ? plain[alerts[0].kind] : t("Electricity update"),
+    body: alerts.length === 1 ? t("Tap to see the details.") : `${[...new Set(alerts.map((x) => plain[x.kind]))].join(". ")}.`,
     detail: `${alerts.map((x) => text[x.kind](x)).join(". ")}.`,
     tag: "bill",
   };
 
-  return { text: lines.join("\n"), low, push, subject: `${low ? "⚠️ " : "⚡ "}Electricity bill${reading.due === null ? "" : `: ${tl(reading.due)} to pay`}` };
+  return { text: lines.join("\n"), low, push, subject: `${low ? "⚠️ " : "⚡ "}${reading.due === null ? t("Electricity bill") : t("Electricity bill: {amount} to pay", { amount: tl(reading.due) })}` };
 }
