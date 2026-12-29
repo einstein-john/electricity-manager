@@ -83,7 +83,7 @@ async function addBot(env, user, body, now) {
   } catch (e) { return problem(e); }
   await env.DB.batch([
     env.DB.prepare("DELETE FROM telegram_bots WHERE chat_id IS NULL AND set_at < ?").bind(Date.now() - 24 * 3600e3), // set-ups nobody finished
-    env.DB.prepare("INSERT OR REPLACE INTO telegram_bots (user_id, token, bot, code, set_at) VALUES (?, ?, ?, ?, ?)")
+    env.DB.prepare("INSERT OR REPLACE INTO telegram_bots (user_id, token, bot, code, set_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1)")
       .bind(user.id, await seal(env.TRIGGER_TOKEN, token, user.id), me.username, randomToken().slice(0, 10), Date.now()),
   ]);
   return now();

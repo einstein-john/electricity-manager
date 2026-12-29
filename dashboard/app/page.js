@@ -7,10 +7,10 @@ import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
-import { SignIn, MeterForm } from "./account.js";
+import { DeleteAccount, SignIn, MeterForm } from "./account.js";
 import { api } from "./api.js";
 import { trackScreen } from "./analytics.js";
-import { dropSubscription, usePush } from "./push.js";
+import { dropSubscription, forgetDevice, usePush } from "./push.js";
 
 export default function Page() {
   const [tab, setTab] = useState("now");
@@ -21,6 +21,8 @@ export default function Page() {
   const [signedOut, setSignedOut] = useState(false);
   const [changing, setChanging] = useState(false); // changing the electricity number
   const [reporting, setReporting] = useState(false); // writing a bug report or feature request
+  const [deleting, setDeleting] = useState(false); // about to delete the account
+  const [deleted, setDeleted] = useState(false); // just did
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,21 +56,29 @@ export default function Page() {
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>;
 
+  const leave = () => { setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); setDeleting(false); go("now"); };
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
-    setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
+    setDeleted(false); leave();
+  };
+  const deleteAccount = async () => {
+    try { await api("DELETE", "account"); } catch (e) { if (e.status === 401) { leave(); return; } throw e; }
+    await forgetDevice();
+    setDeleted(true); leave();
   };
 
-  const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
+  const screen = signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
-  if (signedOut) return <SignIn onDone={load} />;
+  if (signedOut) return <SignIn onDone={load} deleted={deleted} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
+  const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
+  if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || changing)) {
     return <MeterForm current={data.account} onDone={async () => { await load(); setChanging(false); go("now"); }}
-      onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
+      onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} />;
   }
 
   return (
@@ -80,7 +90,7 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts d={d} data={data} push={push} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
+        {d && tab === "alerts" && <Alerts d={d} data={data} push={push} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label="Now" icon={<Bolt />} />

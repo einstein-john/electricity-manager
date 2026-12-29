@@ -43,6 +43,12 @@ export async function dropSubscription() {
   try { await (await subscription())?.unsubscribe(); } catch {}
 }
 
+// After an account is deleted: also forgets whose browser this was, which is kept as an email address.
+export async function forgetDevice() {
+  await dropSubscription();
+  try { localStorage.removeItem("pushFor"); } catch {}
+}
+
 // `state` is null while checking, then on, off, error, or one of the obstacles above.
 export function usePush(key, email) {
   const [state, setState] = useState(null);

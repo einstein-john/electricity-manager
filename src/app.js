@@ -5,7 +5,7 @@ import { feedbackReady, sendFeedback } from "./feedback.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
 import { pushDevice, vapid } from "./push.js";
-import { activeMeter, setMeter } from "./store.js";
+import { activeMeter, deleteUser, setMeter } from "./store.js";
 import { botFor, describe, telegramSetup } from "./telegram.js";
 import { history, sendReport, skipOldAlerts } from "./meter.js";
 import { json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
@@ -33,6 +33,12 @@ export async function app(request, env, path) {
       env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash),
       env.DB.prepare("DELETE FROM push_devices WHERE session_hash = ?").bind(hash),
     ]);
+    return json({ ok: true });
+  }
+  if (route === "DELETE /account") {
+    // The owner's account holds the whole app together, and would be made again on the next run.
+    if (user.is_owner) return json({ error: "The owner's account can't be deleted" }, 400);
+    await deleteUser(env.DB, user);
     return json({ ok: true });
   }
   if (route === "PUT /meter") return putMeter(env, user, body);
@@ -177,7 +183,7 @@ async function putMeter(env, user, body) {
   if (!found) return json({ error: "Kıb-Tek didn't find an account with this number. Check the number, or try again in a few minutes." }, 422);
   const { type, reading } = found;
   if (same && current.type === type) return json({ ok: true, type });
-  await setMeter(db, user.id, account, reading, now, type);
+  if (!(await setMeter(db, user.id, account, reading, now, type))) return json({ error: "signed-out" }, 401); // deleted their account meanwhile
   if (type === "postpaid") await skipOldAlerts(db, user, now);
   return json({ ok: true, type });
 }

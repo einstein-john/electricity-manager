@@ -209,3 +209,71 @@ run("overlapping runs never read a meter twice, and a big group is spread over r
   assert.equal(w.net.kib.length, 8);
   assert.equal(new Set(w.net.kib).size, 8);
 });
+
+run("deleting an account removes everything about the person and nothing of anyone else's", { kv: ownerKv(), vars: { SIGNUP: "open", GITHUB_TOKEN: "g", GITHUB_REPO: "x/y" } }, async (w) => {
+  Object.assign(w.net.balances, { "00777777": 150, "00888888": 160 });
+  const [a, b, phone] = [await w.signIn("a@example.com"), await w.signIn("b@example.com"), await w.signIn("a@example.com")];
+  const put = (session, account) => w.call("PUT", "/app/meter", { session, body: { account, mine: true } });
+  await put(a, "00777777"); await put(a, "00888888"); await put(b, "00777777"); // one meter kept from before, and one b follows too
+  const token = `123456789:${"Ab-_".repeat(8)}xyz`;
+  w.net.bots[token] = { name: "my_volt_bot", updates: [] };
+  await w.call("PUT", "/app/telegram", { session: a, body: { token } });
+  await w.call("POST", "/app/feedback", { session: a, body: { kind: "bug", title: "Broken thing" } });
+  const user = (await w.db.prepare("SELECT id FROM users WHERE email = 'a@example.com'").first()).id;
+  await w.db.prepare("INSERT INTO push_devices (endpoint, user_id, session_hash, p256dh, auth, seen_at) VALUES ('https://x', ?, 'h', 'k', 'k', 1)").bind(user).run();
+  const meters = (await w.db.prepare("SELECT id FROM meters WHERE user_id = ?").bind(user).all()).results.map((m) => m.id);
+  assert.equal(meters.length, 2);
+  await w.askLink("a@example.com");
+  const pending = w.lastLink();
+
+  assert.equal((await w.call("DELETE", "/app/account")).status, 401);
+  assert.equal((await w.call("DELETE", "/app/account", { session: a })).status, 200);
+
+  // Looks through every table, so one that's added later and forgotten in deleteUser is found here
+  // as soon as this test puts something in it.
+  const { results: tables } = await w.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'").all();
+  assert.ok(tables.length >= 10);
+  for (const { name } of tables) {
+    const rows = JSON.stringify((await w.db.prepare(`SELECT * FROM "${name}"`).all()).results);
+    for (const mine of [user, "a@example.com", "my_volt_bot", "00888888", ...meters]) assert.ok(!rows.includes(mine), `${name} still has ${mine}`);
+  }
+  for (const session of [a, phone]) assert.equal((await w.call("GET", "/app/data", { session })).status, 401);
+  assert.equal((await w.call("POST", "/app/verify", { body: { token: pending } })).status, 401);
+  const other = await w.call("GET", "/app/data", { session: b });
+  assert.deepEqual([other.account, other.readings.length], ["00777777", 1]);
+  assert.equal((await w.db.prepare("SELECT COUNT(*) AS n FROM feedback").first()).n, 1); // still counts towards the daily limit
+
+  const again = await w.call("GET", "/app/data", { session: await w.signIn("a@example.com") });
+  assert.equal(again.account, null); // signing up again starts empty
+});
+
+run("the owner's account can't be deleted", { kv: ownerKv() }, async (w) => {
+  const o = await w.signIn("owner@example.com");
+  assert.equal((await w.call("DELETE", "/app/account", { session: o })).status, 400);
+  assert.equal((await w.call("GET", "/app/data", { session: o })).readings.length, 2);
+});
+
+run("an account deleted while Kıb-Tek or Telegram is answering leaves nothing behind", { vars: { SIGNUP: "open" } }, async (w) => {
+  w.net.balances["00777777"] = 500;
+  const count = async (t) => (await w.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n;
+  const del = (session) => w.call("DELETE", "/app/account", { session });
+  // A reading under way
+  const s = await w.signIn("a@example.com");
+  await w.call("PUT", "/app/meter", { session: s, body: { account: "00777777", mine: true } });
+  await w.db.prepare("UPDATE meters SET next_read_at = 0").run();
+  w.net.onKib = () => { w.net.onKib = null; return del(s); };
+  await w.tick("2027-01-04T17:00:00Z");
+  assert.deepEqual([await count("meters"), await count("readings")], [0, 0]);
+  // A number being added
+  const s2 = await w.signIn("a@example.com");
+  w.net.onKib = () => { w.net.onKib = null; return del(s2); };
+  assert.equal((await w.call("PUT", "/app/meter", { session: s2, body: { account: "00777777", mine: true } })).status, 401);
+  assert.deepEqual([await count("meters"), await count("readings")], [0, 0]);
+  // A bot being connected
+  const s3 = await w.signIn("a@example.com");
+  const token = `123456789:${"Ab-_".repeat(8)}xyz`;
+  w.net.bots[token] = { name: "my_volt_bot", updates: [] };
+  w.net.onUpdates = () => { w.net.onUpdates = null; return del(s3); };
+  await w.call("PUT", "/app/telegram", { session: s3, body: { token } });
+  assert.equal(await count("telegram_bots"), 0);
+});

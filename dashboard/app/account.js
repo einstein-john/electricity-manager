@@ -3,6 +3,7 @@
 // Signing in and setting the electricity number: the two screens a new person sees first.
 import { useState } from "react";
 import { api } from "./api.js";
+import { About, Sample } from "./Intro.js";
 
 const Logo = () => <div className="pin-logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg></div>;
 
@@ -18,7 +19,7 @@ export function useAction() {
   return { busy, error, setError, run };
 }
 
-export function SignIn({ onDone }) {
+export function SignIn({ onDone, deleted }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(null); // {id, inviteOnly}
   const [code, setCode] = useState("");
@@ -53,22 +54,28 @@ export function SignIn({ onDone }) {
     );
   }
   return (
-    <main className="app gate">
-      <Logo />
-      <h1>Sign in to VoltWise</h1>
-      <p>Enter your email and we'll send you a sign-in link. There's no password.</p>
-      <form onSubmit={ask}>
-        <label htmlFor="email">Email</label>
-        <input id="email" className="field" type="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
-        {error && <p className="form-err" role="alert">{error}</p>}
-        <button className="primary" disabled={busy || !email}>{busy ? "Sending…" : "Email me a link"}</button>
-      </form>
+    <main className="app gate welcome">
+      <section className="wl-start">
+        {deleted && <p className="wl-done" role="status">Your account was deleted.</p>}
+        <Logo />
+        <h1>Know before your electricity runs out</h1>
+        <p>VoltWise reads your Kıb-Tek meter, shows what you spend each day and warns you in time.</p>
+        <form onSubmit={ask}>
+          <label htmlFor="email">Email</label>
+          <input id="email" className="field" type="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
+          {error && <p className="form-err" role="alert">{error}</p>}
+          <button className="primary" disabled={busy || !email}>{busy ? "Sending…" : "Email me a link"}</button>
+          <p className="fb-note">We'll email you a sign-in link. There's no password, and new accounts start the same way.</p>
+        </form>
+      </section>
+      <Sample />
+      <About />
     </main>
   );
 }
 
 // `current` is set when someone changes an existing number.
-export function MeterForm({ current, onDone, onCancel, onSignOut, onReport }) {
+export function MeterForm({ current, onDone, onCancel, onSignOut, onDelete, onReport }) {
   const [account, setAccount] = useState("");
   const [mine, setMine] = useState(false);
   const { busy, error, run } = useAction();
@@ -91,7 +98,23 @@ export function MeterForm({ current, onDone, onCancel, onSignOut, onReport }) {
         {onCancel && <button onClick={onCancel}>Cancel</button>}
         {onReport && <button onClick={onReport}>Report a problem</button>}
         {onSignOut && <button onClick={onSignOut}>Sign out</button>}
+        {onDelete && <button onClick={onDelete}>Delete account</button>}
       </div>
+    </main>
+  );
+}
+
+export function DeleteAccount({ user, onDelete, onCancel }) {
+  const { busy, error, run } = useAction();
+  return (
+    <main className="app gate">
+      <h1>Delete your account?</h1>
+      <p>This deletes the account for <b>{user?.email}</b>: your electricity number, its history and your alert settings. It can't be undone.</p>
+      <p>You'll be signed out on every device and alerts will stop. Bug reports and requests you sent stay on GitHub, without your name or email.</p>
+      {user?.inviteOnly && <p>To come back you'd need a new invitation.</p>}
+      {error && <p className="form-err" role="alert">{error}</p>}
+      <button className="primary danger" disabled={busy} onClick={() => run(onDelete)}>{busy ? "Deleting…" : "Delete my account"}</button>
+      <div className="gate-links"><button disabled={busy} onClick={onCancel}>Keep my account</button></div>
     </main>
   );
 }

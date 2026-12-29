@@ -32,7 +32,8 @@ export const saveStatus = (db, meterId, status) => db.prepare("UPDATE meters SET
 export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET next_read_at = ? WHERE id = ?").bind(at, meterId).run();
 
 export const addReading = (db, meterId, t, reading, type = "prepaid") => (type === "postpaid" ? addPostpaid(db, meterId, t, reading) : db.batch([
-  db.prepare("INSERT OR REPLACE INTO readings (meter_id, t, b, active) VALUES (?, ?, ?, ?)").bind(meterId, t, reading.balance, reading.active ? 1 : 0),
+  // Not if its owner deleted their account while Kıb-Tek was answering. The same goes for every EXISTS below.
+  db.prepare("INSERT OR REPLACE INTO readings (meter_id, t, b, active) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM meters WHERE id = ?1)").bind(meterId, t, reading.balance, reading.active ? 1 : 0),
   db.prepare("DELETE FROM readings WHERE meter_id = ? AND t < ?").bind(meterId, t - KEEP_HOURS * HOUR),
 ]));
 
@@ -42,7 +43,8 @@ export const addReading = (db, meterId, t, reading, type = "prepaid") => (type =
 const addPostpaid = (db, meterId, t, { due, active }) => db.batch([
   db.prepare(
     `INSERT OR REPLACE INTO readings (meter_id, t, b, active) SELECT ?1, ?2, ?3, ?4
-     WHERE NOT EXISTS (SELECT 1 FROM (SELECT b, active FROM readings WHERE meter_id = ?1 ORDER BY t DESC LIMIT 1) WHERE b IS ?3 AND active IS ?4)`,
+     WHERE NOT EXISTS (SELECT 1 FROM (SELECT b, active FROM readings WHERE meter_id = ?1 ORDER BY t DESC LIMIT 1) WHERE b IS ?3 AND active IS ?4)
+       AND EXISTS (SELECT 1 FROM meters WHERE id = ?1)`,
   ).bind(meterId, t, due, active === null ? null : active ? 1 : 0),
   db.prepare("DELETE FROM readings WHERE meter_id = ?1 AND t < (SELECT MAX(t) FROM readings WHERE meter_id = ?1 AND b IS NOT NULL AND t < ?2)").bind(meterId, t - KEEP_DAYS * 24 * HOUR),
 ]);
@@ -63,12 +65,30 @@ export async function setMeter(db, userId, account, reading, now, type = "prepai
   const [, , row] = await db.batch([
     db.prepare("UPDATE meters SET active = 0 WHERE user_id = ? AND NOT (account = ? AND type = ?)").bind(userId, account, type),
     db.prepare(
-      `INSERT INTO meters (id, user_id, account, type, active, next_read_at, status) VALUES (?, ?, ?, ?, 1, ?, ?)
+      `INSERT INTO meters (id, user_id, account, type, active, next_read_at, status)
+       SELECT ?1, ?2, ?3, ?4, 1, ?5, ?6 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)
        ON CONFLICT (user_id, account, type) DO UPDATE SET active = 1, next_read_at = excluded.next_read_at, status = excluded.status`,
     ).bind(crypto.randomUUID(), userId, account, type, nextHour(now), JSON.stringify(status)),
     db.prepare("SELECT id FROM meters WHERE user_id = ? AND active = 1").bind(userId),
   ]);
+  if (!row.results.length) return false;
   await addReading(db, row.results[0].id, now, reading, type);
+  return true;
+}
+
+// Deletes a person and everything stored about them. A new table with people's data has to be added
+// here. Two things stay, with nothing in them that says who it was, because the limits against
+// flooding count them: sign-in requests (cleared after a day) and the number of a feedback issue.
+export async function deleteUser(db, { id, email }) {
+  const mine = (table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id);
+  await db.batch([
+    db.prepare("DELETE FROM readings WHERE meter_id IN (SELECT id FROM meters WHERE user_id = ?)").bind(id),
+    ...["meters", "sessions", "push_devices", "telegram_bots", "lookups"].map(mine),
+    db.prepare("UPDATE feedback SET user_id = '' WHERE user_id = ?").bind(id),
+    db.prepare("UPDATE logins SET email = '', used = 1 WHERE email = ?").bind(email), // links already sent stop working
+    db.prepare("DELETE FROM members WHERE email = ?").bind(email),
+    db.prepare("DELETE FROM users WHERE id = ? AND is_owner = 0").bind(id),
+  ]);
 }
 
 export function cleanCorrections(c) {

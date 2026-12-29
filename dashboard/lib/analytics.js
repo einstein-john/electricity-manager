@@ -7,6 +7,7 @@ const ACTIONS = {
   "POST login": ["sign-in email requested"],
   "POST verify": ["signed in", (sent) => ({ method: sent.token ? "link" : "code" })],
   "POST logout": ["signed out"],
+  "DELETE account": ["account deleted"],
   "PUT meter": ["electricity number saved"],
   "PUT limit": ["warning level changed"],
   "POST send": ["report sent", (_, got) => (got?.sent?.length ? {} : null)],

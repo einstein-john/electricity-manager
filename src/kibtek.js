@@ -75,7 +75,8 @@ export function parseAccountPage(html) {
   const acc = data?.props?.pageProps?.account;
   if (!acc || acc.dPrepaidBalance === undefined) {
     const props = data?.props?.pageProps || {};
-    const hint = Object.keys(props).length ? ` [page: ${data.page || "?"}, ${JSON.stringify(props).slice(0, 120)}]` : ` [page: ${data.page || "?"}]`;
+    // Names only, never values: this message is saved and shown, and the page can hold a name and address.
+    const hint = Object.keys(props).length ? ` [page: ${data.page || "?"}, sent: ${Object.keys(props).join(", ")}]` : ` [page: ${data.page || "?"}]`;
     throw new Error(`Kıb-Tek page has no prepaid account data${hint}`);
   }
   return {
