@@ -62,6 +62,16 @@ export const deductionPush = (taken, balance, t = translator()) => ({
   tag: "deduction",
 });
 
+// For someone with several meters: says which one it's about. The push tag gets the meter's id, so one
+// meter's notification doesn't replace another's, and `meter` is what a tap on it opens.
+export function forMeter(r, meter, t = translator()) {
+  const name = meter.name || t("Meter ending {digits}", { digits: meter.account.slice(-4) });
+  return {
+    ...r, text: `${name}\n${r.text}`, subject: `${name}: ${r.subject}`,
+    ...(r.push ? { push: { ...r.push, title: `${name}: ${r.push.title}`, tag: `${r.push.tag}:${meter.id}`, meter: meter.id } } : {}),
+  };
+}
+
 // The average day over the last week, the same figure the app shows as "Usual day" (`period` in
 // dashboard/lib/derive.js). Kıb-Tek posts a day's use early the next morning, so a change belongs to
 // the day before. Days that also had a credit or a charge are left out, and so is the first day.

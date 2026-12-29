@@ -30,12 +30,14 @@ export function About() {
         <dd>{t("Your spending day by day, for the last week and month.")}</dd>
         <dt>{t("Warns you in time")}</dt>
         <dd>{t("By email, phone notification or Telegram, before the balance runs out.")}</dd>
+        <dt>{t("Follows more than one meter")}</dt>
+        <dd>{t("Your home, a parent's home or a place you rent out.")}</dd>
         <dt>{t("Works with postpaid too")}</dt>
         <dd>{t("It tells you about power cuts, and about new bills when Kıb-Tek shows the amount.")}</dd>
       </dl>
       <h2>{t("Your privacy")}</h2>
       <ul>
-        <li>{t("We keep your email, your electricity number, its history and your alert settings. We never save your name or address.")}</li>
+        <li>{t("We keep your email, your electricity numbers and what you call them, their history and your alert settings. We never take your name or address from Kıb-Tek.")}</li>
         <li>{t("Other people who use VoltWise can't see your account.")}</li>
         <li>{t("There are no ads. We count which screens and buttons are used, without your email, number or balance.")}</li>
         <li>{t("You can delete your account in the app at any time.")}</li>

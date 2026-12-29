@@ -77,22 +77,27 @@ export function SignIn({ onDone, deleted }) {
   );
 }
 
-// `current` is set when someone changes an existing number.
-export function MeterForm({ current, onDone, onCancel, onSignOut, onDelete, onReport }) {
+// `another` is set when the person already follows a meter.
+export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onReport }) {
   const [account, setAccount] = useState("");
+  const [name, setName] = useState("");
   const [mine, setMine] = useState(false);
   const { busy, error, run } = useAction();
-  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "meter", { account, mine }); await onDone(); }); };
+  const save = (e) => { e.preventDefault(); run(async () => { const { meter } = await api("PUT", "meter", { account, mine, name }); await onDone(meter); }); };
   return (
     <main className="app gate">
       <Logo />
-      <h1>{current ? t("Change electricity number") : t("Add your electricity number")}</h1>
-      <p>{current
-        ? rich("You're following <b>{current}</b>. Its history is kept in case you switch back.", { current })
+      <h1>{another ? t("Add another meter") : t("Add your electricity number")}</h1>
+      <p>{another
+        ? t("You'll get its alerts too, and can switch between your meters at the top of each screen.")
         : t("It's your Kıb-Tek account number, the one you use to top up or pay your bill. Prepaid and postpaid both work.")}</p>
       <form onSubmit={save}>
         <label htmlFor="account">{t("Electricity number")}</label>
         <input id="account" className="field" inputMode="numeric" autoComplete="off" maxLength={14} required autoFocus value={account} onChange={(e) => setAccount(e.target.value.replace(/[^\d ]/g, ""))} />
+        {another && <>
+          <label className="next" htmlFor="meter-name">{t("Name")} <span className="opt">{t("(optional)")}</span></label>
+          <input id="meter-name" className="field" autoComplete="off" maxLength={30} placeholder={t("Mum's flat")} value={name} onChange={(e) => setName(e.target.value)} />
+        </>}
         <label className="check"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>{t("This is my meter, or its owner said I can follow it.")}</span></label>
         {error && <p className="form-err" role="alert">{error}</p>}
         <button className="primary" disabled={busy || !mine || account.replace(/\D/g, "").length < 4}>{busy ? t("Checking with Kıb-Tek…") : t("Save")}</button>
@@ -112,7 +117,7 @@ export function DeleteAccount({ user, onDelete, onCancel }) {
   return (
     <main className="app gate">
       <h1>{t("Delete your account?")}</h1>
-      <p>{rich("This deletes the account for <b>{email}</b>: your electricity number, its history and your alert settings. It can't be undone.", { email: user?.email })}</p>
+      <p>{rich("This deletes the account for <b>{email}</b>: your electricity numbers, their history and your alert settings. It can't be undone.", { email: user?.email })}</p>
       <p>{t("You'll be signed out on every device and alerts will stop. Bug reports and requests you sent stay on GitHub, without your name or email.")}</p>
       {user?.inviteOnly && <p>{t("To come back you'd need a new invitation.")}</p>}
       {error && <p className="form-err" role="alert">{error}</p>}

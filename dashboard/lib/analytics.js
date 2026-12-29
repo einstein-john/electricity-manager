@@ -9,6 +9,8 @@ const ACTIONS = {
   "POST logout": ["signed out"],
   "DELETE account": ["account deleted"],
   "PUT meter": ["electricity number saved"],
+  "PATCH meter": ["meter renamed"],
+  "DELETE meter": ["meter removed"],
   "PUT limit": ["warning level changed"],
   "POST send": ["report sent", (_, got) => (got?.sent?.length ? {} : null)],
   "POST feedback": ["feedback sent", (sent) => ({ kind: sent.kind === "bug" ? "bug" : "feature" })],

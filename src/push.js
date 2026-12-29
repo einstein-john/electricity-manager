@@ -71,14 +71,14 @@ async function encrypt(device, text) {
 const importDeviceKey = (raw) => crypto.subtle.importKey("raw", raw, { name: "ECDH", namedCurve: "P-256" }, false, []);
 
 // Sends to one device. A device whose address no longer works is forgotten.
-async function sendTo(env, device, keys, { title, body, detail, tag }) {
+async function sendTo(env, device, keys, { title, body, detail, tag, meter }) {
   const r = await fetch(device.endpoint, {
     method: "POST",
     headers: {
       authorization: await authorization(env, new URL(device.endpoint).origin, keys),
       "content-type": "application/octet-stream", "content-encoding": "aes128gcm", ttl: String(TTL), urgency: "high",
     },
-    body: await encrypt(device, JSON.stringify({ title, body: device.amounts && detail ? detail : body, tag })),
+    body: await encrypt(device, JSON.stringify({ title, body: device.amounts && detail ? detail : body, tag, meter })),
   });
   if (r.ok) return;
   if (r.status === 404 || r.status === 410) await env.DB.prepare("DELETE FROM push_devices WHERE endpoint = ?").bind(device.endpoint).run();

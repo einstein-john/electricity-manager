@@ -128,11 +128,14 @@ run("a wrong number isn't saved, and only a few can be tried a day", { vars: { S
   assert.equal((await put("00777778")).status, 429);
 });
 
-run("going back to an earlier number brings its history back", { vars: { SIGNUP: "open" } }, async (w) => {
+run("adding back a removed number brings its history back", { vars: { SIGNUP: "open" } }, async (w) => {
   Object.assign(w.net.balances, { "00777777": 50, "00888888": 60 });
   const s = await w.signIn("a@example.com");
   const put = (account) => w.call("PUT", "/app/meter", { session: s, body: { account, mine: true } });
-  await put("00777777"); await put("00888888"); await put("00777777");
+  const { meter } = await put("00777777");
+  assert.equal((await w.call("DELETE", "/app/meter", { session: s, body: { meter } })).status, 200);
+  assert.equal((await w.call("GET", "/app/data", { session: s })).account, null);
+  await put("00777777");
   const d = await w.call("GET", "/app/data", { session: s });
   assert.equal(d.account, "00777777");
   assert.deepEqual(d.readings.map((r) => r.balance), [50, 50]);

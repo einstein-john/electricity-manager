@@ -22,7 +22,7 @@ Track prepaid balances, daily spend, estimated days left, and postpaid bills acr
 
 ## Overview
 
-**VoltWise** follows [Kıb-Tek](https://online.kibtek.com) prepaid and postpaid electricity meters for multiple people from a single hosted deployment. Each person signs in with a passwordless email link or 6-digit code, links their own meter number, and gets a private mobile-first dashboard (**Now**, **History**, and **Alerts**) plus timely notifications before power runs out or a bill goes overdue.
+**VoltWise** follows [Kıb-Tek](https://online.kibtek.com) prepaid and postpaid electricity meters for multiple people from a single hosted deployment. Each person signs in with a passwordless email link or 6-digit code, links up to five meters, and gets a private mobile-first dashboard (**Now**, **History**, and **Alerts**) plus timely notifications before power runs out or a bill goes overdue.
 
 VoltWise reads the same public *"Pratik Ödeme"* / *"Ön Ödemeli İşlemler"* page on `online.kibtek.com`—no Kıb-Tek account credentials required.
 
@@ -48,6 +48,7 @@ Warning limit: 400.00 TL
 ## Features
 
 ### Meter Tracking (Prepaid & Postpaid)
+- **Several meters per person** — Follow up to five (your own, a parent's, a tenant's), give each a name and its own warning level, and switch between them at the top of every screen. With more than one, alerts say which meter they're about.
 - **Automatic meter detection** — Searches both Kıb-Tek prepaid and postpaid sections when a number is added, so users don't need to specify how they pay.
 - **Prepaid balance & burn-rate insights** — Tracks every reading for 35 days and every balance change for about two years (for month-by-month averages), calculates daily TL spend and top-ups, estimates remaining days at current usage, and links straight to Kıb-Tek's payment page with the meter number pre-filled.
 - **Postpaid bill inference** — Detects new bills (amount increases), payments (amount decreases, applied oldest-bill first), 30-day payment windows, 5-day due reminders, overdue totals against Kıb-Tek's 675 TL cut-off rule, and meter cut/restore events.
@@ -56,7 +57,7 @@ Warning limit: 400.00 TL
 - **Three focused views:**
   - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
   - **History** — Daily averages, weekly, monthly and yearly bar charts, top-ups, and expandable spending/payment breakdown.
-  - **Alerts** — On-demand report trigger, custom low-balance threshold with days-left warnings, per-device push notification controls, meter switching, in-app feedback form, and owner invite management.
+  - **Alerts** — On-demand report trigger, custom low-balance threshold with days-left warnings, per-device push notification controls, naming, adding and removing meters, in-app feedback form, and owner invite management.
 - **Introduction before sign-in** — What the app does, the real Now screen with made-up numbers (`dashboard/lib/sample.js`) and a short privacy note. Keep that note (`dashboard/app/Intro.js`) true when what the app stores changes.
 - **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Alerts. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
 - **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
@@ -119,7 +120,8 @@ electricity-manager/
 │   ├── 0002_feedback.sql   # In-app bug/feature report tracking
 │   ├── 0003_push.sql       # Per-device Web Push subscriptions
 │   ├── 0004_telegram.sql   # Each person's own Telegram bot (token encrypted)
-│   └── 0005_language.sql   # The language each person gets their messages in
+│   ├── 0005_language.sql   # The language each person gets their messages in
+│   └── 0006_several_meters.sql # Several followed meters per person, with names
 ├── test/                   # Miniflare integration & unit tests (mocked external services)
 └── wrangler.toml           # Worker bindings, cron schedule, rate limiter, and vars
 ```
@@ -129,7 +131,7 @@ electricity-manager/
 ## How It Works
 
 ### Polling & Free-Tier Budget
-Cloudflare Workers' free plan allows 50 external subrequests per invocation. The cron runs every **5 minutes** and claims up to **4 due meters** per run (`BATCH = 4` in `src/meter.js`), reading roughly **48 meters per hour**. Each meter is polled about once an hour (or retried after 20 minutes if Kıb-Tek fails to respond). If more than 48 active meters exist, polling intervals gracefully stretch without hitting platform limits.
+Cloudflare Workers' free plan allows 50 external subrequests per invocation. The cron runs every **5 minutes** and claims up to **4 due meters** per run (`BATCH = 4` in `src/meter.js`), reading roughly **48 meters per hour**. A run takes at most one meter per person, so someone with several can't hold up the others. Each meter is polled about once an hour (or retried after 20 minutes if Kıb-Tek fails to respond). If more than 48 active meters exist, polling intervals gracefully stretch without hitting platform limits.
 
 ### Postpaid Accounts
 > [!NOTE]
@@ -156,6 +158,7 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 | Sign-in requests | 5 / hour per email · 15 / hour per IP | Prevents inbox bombing |
 | Newcomer sign-in emails | 40 / day globally (addresses without accounts) | Protects Resend's 100/day free tier from starving existing users |
 | Login link / 6-digit code | 15 min TTL · 1 use · max 5 code guesses | Prevents brute-forcing and replay |
+| Meters followed | 5 per user | Shares the reading budget fairly |
 | Meter number lookups | 5 / day per user | Prevents enumerating other households' Kıb-Tek meters |
 | Manual report sends | 1 every 5 min (`REPORT_COOLDOWN_SECONDS`) | Prevents accidental spam |
 | In-app feedback issues | 5 / day per user · 30 / day globally | Prevents GitHub issue flooding |
@@ -274,7 +277,7 @@ On its first run, the Worker automatically migrates the existing account number,
 
 ## Maintenance API
 
-All maintenance endpoints operate on the **owner's active meter** and require `Authorization: Bearer <TRIGGER_TOKEN>` (or `?token=<TRIGGER_TOKEN>`):
+All maintenance endpoints operate on the **owner's first meter** (or another of theirs with `account=<number>` in the query) and require `Authorization: Bearer <TRIGGER_TOKEN>` (or `?token=<TRIGGER_TOKEN>`):
 
 | Method & Path | Description |
 |---|---|

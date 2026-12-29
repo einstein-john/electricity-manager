@@ -7,11 +7,12 @@ import { LANGS, lang, num, t } from "../lib/i18n.js";
 import { api } from "./api.js";
 import { useAction } from "./account.js";
 import Telegram from "./Telegram.js";
+import { Meters, meterName } from "./meters.js";
 import { other, otherName, switchLang } from "./Lang.js";
 import { Item, tl } from "./parts.js";
 import { rich } from "./rich.js";
 
-export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter, onSignOut, onDelete, onReport }) {
+export default function Alerts({ d, data, push, theme, onChanged, onAddMeter, onSignOut, onDelete, onReport }) {
   const [msg, setMsg] = useState(null);
   const send = useAction();
   const language = useAction();
@@ -21,8 +22,9 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
   const telegram = data.channels.telegram && tg.state !== "broken";
   const where = telegram ? t("on Telegram") : t("by email");
   const told = push.state === "on" ? t("{where} and with a notification", { where }) : where; // alerts go to both
+  const name = data.meters?.length > 1 ? meterName(data) : null; // null when there's only one
   const sendNow = () => { setMsg(null); send.run(async () => {
-    const j = await api("POST", "send", {});
+    const j = await api("POST", "send", { meter: data.meter });
     if (!j.sent?.length) throw new Error(t(j.errors?.[0] || "Nothing was sent"));
     const missed = telegram && !j.sent.includes("telegram") ? ` ${t("It went by email, because Telegram didn't take it.")}` : "";
     setMsg((postpaid ? t("Sent.") : t("Sent. Balance {amount} TL.", { amount: tl(j.balance) })) + missed);
@@ -37,21 +39,22 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
           <BellFill /><span>{send.busy ? t("Sending…") : t("Send report")}</span>
         </button>
       </div>
-      <p className={`hint ${send.error ? "err" : ""}`} aria-live="polite">{send.error || msg || t("Tap to get a report now {where}.", { where })}</p>
+      <p className={`hint ${send.error ? "err" : ""}`} aria-live="polite">{send.error || msg || (name ? t("Tap to get a report for {name} now {where}.", { name, where }) : t("Tap to get a report now {where}.", { where }))}</p>
 
       <div className="list" style={{ marginTop: 40 }}>
         {postpaid
           ? <Item icon={<Gauge />} title={t("What we tell you")} sub={data.due === null ? t("Power cuts, {told}. Bills too, if Kıb-Tek shows an amount", { told }) : t("New bills, payments, due dates and power cuts, {told}", { told })} />
-          : <Limit limit={d.limit} where={told} onSaved={onChanged} />}
+          : <Limit limit={d.limit} meter={data.meter} name={name} where={told} onSaved={onChanged} />}
         {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
         <Notifications push={push} where={where} postpaid={postpaid} />
         <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance or few days left")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title={t("Last report")} sub={telegram && !postpaid && (data.user.owner || tg.reports) ? t("Daily at 9 AM, or sent from here") : t("Sent from here")} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
+      <Meters data={data} icon={<Meter />} onChanged={onChanged} onAdd={onAddMeter} />
+
       <h2>{t("Account")}</h2>
       <div className="list">
-        <Item icon={<Meter />} title={t("Electricity number")} sub={`${data.account}, ${postpaid ? t("postpaid") : t("prepaid")}`} right={<button className="link" onClick={onChangeMeter}>{t("Change")}</button>} />
         <Item icon={<Person />} title={t("Signed in")} sub={data.user.email} right={<button className="link" onClick={onSignOut}>{t("Sign out")}</button>} />
         <Item icon={<Globe />} title={t("Language")} sub={language.error || t("{language}, also for your alerts and emails", { language: LANGS[lang()] })} right={<button className="link" lang={other()} disabled={language.busy} onClick={() => language.run(switchLang)}>{otherName()}</button>} />
         {onReport && <Item icon={<Bubble />} title={t("Help improve VoltWise")} sub={t("Report a bug or request a feature")} right={<button className="link" onClick={onReport}>{t("Write")}</button>} />}
@@ -98,12 +101,12 @@ function Notifications({ push, where, postpaid }) {
   );
 }
 
-function Limit({ limit, where, onSaved }) {
+function Limit({ limit, meter, name, where, onSaved }) {
   const [value, setValue] = useState(null); // null = not editing
   const { busy, error, setError, run } = useAction();
-  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")) }); await onSaved(); setValue(null); }); };
+  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")), meter }); await onSaved(); setValue(null); }); };
   if (value === null) {
-    return <Item icon={<Gauge />} title={t("Warning level")} sub={t("We tell you {where} when the balance gets this low, and when about 3 days and 1 day are left", { where })}
+    return <Item icon={<Gauge />} title={t("Warning level")} sub={name ? t("We tell you {where} when the balance for {name} gets this low, and when about 3 days and 1 day are left", { name, where }) : t("We tell you {where} when the balance gets this low, and when about 3 days and 1 day are left", { where })}
       right={<><span className="strong">{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
   }
   return (
@@ -129,7 +132,7 @@ function Guests() {
   return (
     <>
       <h2>{t("People")}</h2>
-      <p className="lead">{t("Only the people you add here can sign in. Each one follows their own meter, and you can't see each other's.")}</p>
+      <p className="lead">{t("Only the people you add here can sign in. Each one follows their own meters, and you can't see each other's.")}</p>
       <form className="item-form" onSubmit={add}>
         <label htmlFor="guest">{t("Add someone by email")}</label>
         <div className="inline"><input id="guest" className="field" type="email" autoCapitalize="none" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value.trim())} />
@@ -139,7 +142,7 @@ function Guests() {
       <div className="list">
         {(list || []).map((m) => (
           <div className="item" key={m.email}>
-            <div className="grow"><div className="t wrap">{m.email}</div><div className="sub">{asking === m.email ? t("They'll be signed out and their meter stops being read.") : m.joined ? t("Has signed in") : t("Hasn't signed in yet. Tell them to open VoltWise and enter this email.")}</div></div>
+            <div className="grow"><div className="t wrap">{m.email}</div><div className="sub">{asking === m.email ? t("They'll be signed out and their meters stop being read.") : m.joined ? t("Has signed in") : t("Hasn't signed in yet. Tell them to open VoltWise and enter this email.")}</div></div>
             <div className="right">{asking === m.email
               ? <><button className="link danger" disabled={busy} onClick={() => remove(m.email)}>{t("Remove")}</button><button className="link" onClick={() => setAsking(null)}>{t("Keep")}</button></>
               : <button className="link" onClick={() => setAsking(m.email)}>{t("Remove")}</button>}</div>
