@@ -45,6 +45,8 @@ export const TR = {
   "Electricity monitor could not read your account:": "Elektrik hesabınız okunamadı:",
   "Electricity monitor error": "Elektrik takibinde hata",
 
+  "Meter ending {digits}": "Sonu {digits} olan sayaç",
+
   // Postpaid (postpaid.js)
   "Electricity bill, {when}": "Elektrik faturası, {when}",
   "Account {account}, postpaid": "Hesap {account}, faturalı",

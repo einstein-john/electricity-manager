@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { derive, months } from "../lib/derive.js";
 import { lang, t } from "../lib/i18n.js";
 import Now from "./Now.js";
@@ -10,6 +10,7 @@ import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
 import Limit from "./Limit.js";
+import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { trackScreen } from "./analytics.js";
 import { dropSubscription, usePush } from "./push.js";
@@ -22,26 +23,36 @@ export default function Page() {
   const [loading, setLoading] = useState(false);
   const [dark, setDark] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
-  const [changing, setChanging] = useState(false); // changing the electricity number
+  const [adding, setAdding] = useState(false); // adding another meter
   const [reporting, setReporting] = useState(false); // writing a bug report or feature request
 
-  const load = useCallback(async () => {
+  // Loads one meter: the one asked for, or else the one shown last. If a newer load has started in the
+  // meantime, its answer counts and this one is dropped.
+  const latest = useRef(0);
+  const load = useCallback(async (meter) => {
+    const run = ++latest.current;
     setLoading(true);
     try {
-      const got = await api("GET", "data");
+      const id = typeof meter === "string" ? meter : chosenMeter.get();
+      const got = await api("GET", id ? `data?meter=${encodeURIComponent(id)}` : "data");
+      if (run !== latest.current) return;
+      chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
       setData(got); setLimit(null);
       setSignedOut(false); setError(null);
     } catch (e) {
+      if (run !== latest.current) return;
       setLimit(e.limit || null);
       if (e.status === 401) { setSignedOut(true); setData(null); setError(null); } else setError(e.message);
     }
-    finally { setLoading(false); }
+    finally { if (run === latest.current) setLoading(false); }
   }, []);
 
   useEffect(() => {
-    load();
+    // A notification opens the meter it's about.
+    load(new URLSearchParams(location.search).get("meter") || undefined);
+    if (location.search) history.replaceState(null, "", location.pathname + location.hash);
     setDark(document.documentElement.dataset.theme === "dark");
     // Shows its own page when Vercel has paused the app and nothing can be loaded (public/sw.js).
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
@@ -69,19 +80,20 @@ export default function Page() {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
     setLimit(null);
-    setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
+    chosenMeter.set(null);
+    setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); go("now");
   };
 
-  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
   if (signedOut) return <SignIn onDone={load} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
-  if (data && (!data.account || changing)) {
-    return <MeterForm current={data.account} onDone={async () => { await load(); setChanging(false); go("now"); }}
-      onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
+  if (data && (!data.account || adding)) {
+    return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); setAdding(false); go("now"); }}
+      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
   }
 
   return (
@@ -89,11 +101,12 @@ export default function Page() {
       <main className="app">
         {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
         {!d && !error && <p className="updated">{t("Loading…")}</p>}
-        {d && tab === "now" && !postpaid && <Now d={d} data={data} theme={theme} refresh={refresh} />}
+        {d && <MeterPicker data={data} loading={loading} onPick={load} />}
+        {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
-        {d && tab === "history" && !postpaid && <History d={d} months={perMonth} theme={theme} />}
+        {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts d={d} data={data} push={push} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
+        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />
