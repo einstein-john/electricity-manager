@@ -13,6 +13,8 @@ const ACTIONS = {
   "POST feedback": ["feedback sent", (sent) => ({ kind: sent.kind === "bug" ? "bug" : "feature" })],
   "PUT push": ["notifications turned on"],
   "DELETE push": ["notifications turned off"],
+  "POST telegram": ["telegram connected", (sent) => ("reports" in sent ? null : {})], // else the daily report's checkbox
+  "DELETE telegram": ["telegram disconnected"],
 };
 
 export function actionFor(method, path, sent, got) {

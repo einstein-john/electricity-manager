@@ -30,5 +30,8 @@ test("a report that reached nobody, and calls that aren't actions, are not count
   assert.equal(actionFor("POST", "send", {}, { sent: [] }), null);
   assert.equal(actionFor("POST", "send", {}, { sent: ["email"] }).event, "report sent");
   assert.equal(actionFor("GET", "data"), null);
+  assert.equal(actionFor("POST", "telegram", { reports: true }, {}), null);
+  assert.deepEqual(actionFor("POST", "telegram", {}, {}), { event: "telegram connected", details: {} });
+  assert.equal(actionFor("PUT", "telegram", { token: "secret" }, {}), null);
   assert.equal(actionFor("PUT", "members", { email: "me@example.com" }, {}), null);
 });
