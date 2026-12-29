@@ -1,4 +1,5 @@
-import { sendPush } from "./push.js";
+import { MAX_DEVICES, sendPush } from "./push.js";
+import { botFor, ownerBot, sendOwn, sendTelegram } from "./telegram.js";
 
 // Sends one email through Resend. Throws if Resend refuses it.
 export async function sendEmail(env, { to, subject, text, html }) {
@@ -12,36 +13,35 @@ export async function sendEmail(env, { to, subject, text, html }) {
   if (!r.ok) throw new Error(`Resend HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
-// Sends the owner a Telegram message. Throws if Telegram refuses it.
-export async function sendTelegram(env, text, { quiet = false } = {}) {
-  const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_notification: quiet }),
-  });
-  if (!r.ok) throw new Error(`Telegram HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
-}
-
-// Where a person's reports go. The owner keeps the Telegram bot (and REPORT_EMAIL_TO, if set);
-// everyone else gets email at the address they sign in with.
-export function channels(env, user) {
-  if (!user.is_owner) return { telegram: false, email: user.email ? [user.email] : [] };
-  const telegram = Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID);
-  const email = env.REPORT_EMAIL_TO ? env.REPORT_EMAIL_TO.split(",").map((s) => s.trim()) : !telegram && user.email ? [user.email] : [];
-  return { telegram, email };
+// Where a person's reports go: their own Telegram bot if they connected one, or the owner's from
+// the secrets (plus REPORT_EMAIL_TO, if set). Everyone else gets email at their sign-in address.
+export function channels(env, user, bot) {
+  const own = bot?.chat_id ? bot : null;
+  const telegram = Boolean(own || (user.is_owner && ownerBot(env)));
+  const extra = user.is_owner && env.REPORT_EMAIL_TO ? env.REPORT_EMAIL_TO.split(",").map((s) => s.trim()) : [];
+  return { own, telegram, email: extra.length || telegram || !user.email ? extra : [user.email] };
 }
 
 // `push` also sends report.push to the person's own devices: for alerts, not for routine reports.
-export async function notify(env, user, report, { push = false } = {}) {
-  const to = channels(env, user);
+// `fallback` emails the person if their own bot fails: also not for routine reports.
+export async function notify(env, user, report, { push = false, fallback = false } = {}) {
+  const to = channels(env, user, await botFor(env, user));
   const sent = [];
   const errors = [];
+  let devices = MAX_DEVICES;
 
   if (to.telegram) {
     try {
-      await sendTelegram(env, report.text, { quiet: !report.low });
+      const quiet = { quiet: !report.low };
+      await (to.own ? sendOwn(env, to.own, report.text, quiet) : sendTelegram(env, report.text, quiet));
       sent.push("telegram");
-    } catch (e) { errors.push(String(e.message || e)); }
+    } catch (e) {
+      errors.push(String(e.message || e));
+      if (to.own && fallback && !to.email.length && user.email) {
+        to.email = [user.email];
+        devices -= 1; // the extra email takes a device's place, to stay within the requests BATCH counts on
+      }
+    }
   }
 
   if (to.email.length) {
@@ -53,7 +53,7 @@ export async function notify(env, user, report, { push = false } = {}) {
 
   if (push) {
     try {
-      const out = await sendPush(env, user, report.push);
+      const out = await sendPush(env, user, report.push, devices);
       if (out.sent) sent.push("push");
       errors.push(...out.errors);
     } catch (e) { errors.push(String(e.message || e)); }

@@ -19,6 +19,19 @@ export async function safeEqual(a, b) {
   return diff === 0;
 }
 
+// Encrypts something other people trust us with, using a key made from TRIGGER_TOKEN: a copy of the
+// database alone doesn't give it away. `owner` ties it to one person's row. Changing TRIGGER_TOKEN
+// makes it unreadable, and it has to be entered again.
+const sealKey = async (secret) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc.encode(`seal:${secret}`)), "AES-GCM", false, ["encrypt", "decrypt"]);
+export async function seal(secret, text, owner) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return `${hex(iv)}.${hex(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(owner) }, await sealKey(secret), enc.encode(text)))}`;
+}
+export async function open(secret, sealed, owner) {
+  const [iv, data] = sealed.split(".").map((s) => Uint8Array.from(s.match(/../g), (h) => parseInt(h, 16)));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: enc.encode(owner) }, await sealKey(secret), data));
+}
+
 export const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 export const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 export const lowerEmail = (e) => String(e ?? "").trim().toLowerCase();

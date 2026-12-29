@@ -62,6 +62,7 @@ Warning limit: 400.00 TL
 ### Multi-Channel Alerts
 - **Native Web Push (Android, iOS 16.4+ Home Screen, Desktop)** — Implemented from scratch in `src/push.js` using Web Crypto (VAPID RFC 8292 + `aes128gcm` RFC 8188/8291) with auto-generated keys stored in D1. Supports up to 5 devices per person and hides TL amounts on the lock screen unless explicitly opted in.
 - **Email alerts via Resend** — Passwordless sign-in emails, low-balance/bill alerts, and on-demand reports.
+- **Your own Telegram bot** — Anyone can connect a bot under Alerts by pasting its BotFather token; pressing Start in the bot finds the chat ID. Alerts then come from that bot instead of by email, with email as the fallback if the bot stops working. A report every 6 hours is optional.
 - **Owner Telegram bot** — Scheduled reports (every 6 hours by default), error notifications, and instant alerts when users submit bug reports or feature requests.
 
 ### Privacy & Security by Default
@@ -85,7 +86,7 @@ flowchart LR
     Worker -->|"Pratik Odeme HTML"| Kibtek["online.kibtek.com"]
     Worker -->|"Sign-in & Alerts"| Resend["Resend Email API"]
     Worker -->|"Encrypted RFC 8291"| Push["FCM / APNs / Mozilla / WNS"]
-    Worker -->|"Owner Reports"| Telegram["Telegram Bot API"]
+    Worker -->|"Reports & Alerts"| Telegram["Telegram Bot API"]
     Worker -->|"Redacted Issues"| GitHub["GitHub Issues API"]
 ```
 
@@ -102,6 +103,7 @@ electricity-manager/
 │   ├── postpaid.js         # Postpaid bill/payment inference and alert rules
 │   ├── push.js             # Zero-dependency Web Push (VAPID + aes128gcm)
 │   ├── notify.js           # Resend email, Telegram, and push delivery router
+│   ├── telegram.js         # Telegram sending and each person's own bot
 │   ├── feedback.js         # PII-redacted bug report / feature request -> GitHub Issues
 │   ├── store.js            # D1 queries & one-time legacy KV migration
 │   └── util.js             # Crypto, hashing, validation, response helpers
@@ -112,7 +114,8 @@ electricity-manager/
 ├── migrations/             # Cloudflare D1 SQL schema migrations
 │   ├── 0001_accounts.sql   # users, members, logins, sessions, meters, readings, lookups, meta
 │   ├── 0002_feedback.sql   # In-app bug/feature report tracking
-│   └── 0003_push.sql       # Per-device Web Push subscriptions
+│   ├── 0003_push.sql       # Per-device Web Push subscriptions
+│   └── 0004_telegram.sql   # Each person's own Telegram bot (token encrypted)
 ├── test/                   # Miniflare integration & unit tests (mocked external services)
 └── wrangler.toml           # Worker bindings, cron schedule, rate limiter, and vars
 ```
@@ -135,6 +138,11 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 - **Warning:** Deleting the `vapid` row from `meta` invalidates all existing device subscriptions.
 - **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, new bill, payment, due reminder, overdue, power cut/restore)—never for routine 6-hour reports. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
 - **iOS / iPadOS:** Requires iOS 16.4+ and adding VoltWise to the Home Screen (step-by-step guidance is built into the Alerts tab).
+
+### Personal Telegram Bots
+- A bot's username can't send messages, so people paste its token. It's stored encrypted (AES-GCM) with a key made from `TRIGGER_TOKEN` and never returned by the API. **Changing `TRIGGER_TOKEN` makes saved tokens unreadable**: alerts fall back to email and people have to set their bot up again.
+- The chat ID comes from `getUpdates`, and only a private chat that sent the one-time code counts. A bot that another app already uses (webhook or polling) is refused.
+- The owner can connect one too. It replaces the `TELEGRAM_BOT_TOKEN` bot for their reports; feedback messages stay on the built-in bot.
 
 ### Built-In Rate Limits & Abuse Protections
 

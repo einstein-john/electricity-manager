@@ -15,7 +15,7 @@ export const billPage = (acc, { amount, status = 1 } = {}) =>
 const noAccount = `<script id="__NEXT_DATA__">{"page":"/","props":{"pageProps":{"sAccNoError":true}}}</script>`;
 
 export async function start({ kv = {}, vars = {}, port } = {}) {
-  const net = { balances: {}, bills: {}, emails: [], telegram: [], kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200, pushes: [], pushStatus: {} };
+  const net = { balances: {}, bills: {}, emails: [], telegram: [], bots: {}, kib: [], emailStatus: 200, issues: [], githubStatus: 201, telegramStatus: 200, pushes: [], pushStatus: {} };
   const files = readdirSync(`${root}src`).filter((f) => f.endsWith(".js") && f !== "index.js");
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [src("index.js"), ...files.map(src)],
@@ -34,7 +34,18 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
         net.issues.push({ path: u.pathname, auth: req.headers.get("authorization"), ...(await req.json()) });
         return Response.json({ number: net.issues.length, html_url: `https://github.com/x/y/issues/${net.issues.length}` }, { status: net.githubStatus });
       }
-      if (u.hostname === "api.telegram.org") { net.telegram.push(await req.json()); return Response.json({}, { status: net.telegramStatus }); }
+      if (u.hostname === "api.telegram.org") {
+        const [, token, method] = u.pathname.match(/^\/bot(.+)\/(\w+)$/), body = await req.json();
+        const bot = net.bots[token], fail = (status) => Response.json({ ok: false, description: "no" }, { status });
+        if (method === "sendMessage") net.telegram.push({ token, ...body });
+        if (net.telegramStatus !== 200) return fail(net.telegramStatus);
+        if (method === "sendMessage") return bot || token === "t" ? Response.json({ ok: true, result: {} }) : fail(401);
+        if (!bot) return fail(401);
+        if (method === "getMe") return Response.json({ ok: true, result: { username: bot.name } });
+        if (bot.busy) return fail(409);
+        await net.onUpdates?.();
+        return Response.json({ ok: true, result: body.offset < 0 ? bot.updates.slice(body.offset) : bot.updates.slice(0, body.limit) });
+      }
       if (["fcm.googleapis.com", "web.push.apple.com", "wns2-par02p.notify.windows.com"].includes(u.hostname)) {
         net.pushes.push({ url: req.url, headers: Object.fromEntries(req.headers), body: Buffer.from(await req.arrayBuffer()) });
         await net.onPush?.();
