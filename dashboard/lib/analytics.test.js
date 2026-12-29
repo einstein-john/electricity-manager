@@ -21,6 +21,7 @@ test("only listed properties leave the browser, and addresses lose their secrets
 test("actions carry no personal details", () => {
   assert.deepEqual(actionFor("POST", "login", { email: "me@example.com" }, {}), { event: "sign-in email requested", details: {} });
   assert.deepEqual(actionFor("PUT", "meter", { account: "00123456", mine: true }, {}), { event: "electricity number saved", details: {} });
+  assert.deepEqual(actionFor("PATCH", "meter", { meter: "m1", name: "Mum's flat" }, {}), { event: "meter renamed", details: {} });
   assert.deepEqual(actionFor("POST", "verify", { token: "secret" }, {}), { event: "signed in", details: { method: "link" } });
   assert.deepEqual(actionFor("POST", "verify", { id: "1", code: "123456" }, {}), { event: "signed in", details: { method: "code" } });
   assert.deepEqual(actionFor("POST", "feedback", { kind: "bug", title: "private" }, {}), { event: "feedback sent", details: { kind: "bug" } });
