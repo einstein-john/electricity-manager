@@ -199,10 +199,13 @@ run("a low balance and the deduction behind it make one notification", OPEN, asy
   await w.db.prepare("UPDATE readings SET t = ?").bind(Date.parse("2027-01-03T19:00:00Z")).run();
   await w.db.prepare("UPDATE meters SET status = json_remove(status, '$.deductionsToldTo')").run(); // from before this existed
   const p = phone(FCM + "p");
-  await turnOn(w, s, { ...p, amounts: true });
+  const plain = phone(FCM + "plain");
+  await turnOn(w, s, { ...p, amounts: true }); await turnOn(w, s, plain);
   w.net.pushes.length = 0;
   w.net.balances["00777777"] = 390;
   for (const h of ["01", "07"]) { await dueNow(w); await w.tick(`2027-01-04T${h}:00:00Z`); }
-  assert.equal(w.net.pushes.length, 1);
-  assert.match(p.read(w.net.pushes[0]).body, /^110\.00 TL taken off\. 390\.00 TL left/);
+  assert.equal(w.net.pushes.length, 2); // one for each device
+  const got = (d) => d.read(w.net.pushes.find((m) => m.url === d.endpoint)).body;
+  assert.equal(got(plain), "Kıb-Tek took money off your balance. Time to top up. Tap to see your balance.");
+  assert.match(got(p), /^110\.00 TL taken off\. 390\.00 TL left/);
 });

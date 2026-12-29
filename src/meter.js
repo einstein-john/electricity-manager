@@ -65,13 +65,17 @@ async function readMeter(env, user, meter, now) {
   const worse = level > 0 && (!before || level < before);
   const daysDue = worse && (lowDue || isDaytime(env, now));
   const alertDue = lowDue || daysDue;
-  // What was taken off since the last time we said so (or in the last day, if we never have).
-  const taken = takenOff(recent.filter((r) => r.t >= (st.deductionsToldTo ?? now - 24 * 3600e3)));
+  // What was taken off since the last time we said so. Meters from before this existed start a day back.
+  const toldTo = st.deductionsToldTo ?? now - 24 * 3600e3;
+  const taken = takenOff(recent.filter((r) => r.t >= toldTo));
   let sent = [], errors = [];
   if (reportDue || alertDue) {
     const t = translator(user.lang);
     const r = await report(env, user, meter, reading, now, { usual, warn: daysDue ? daysLeftText(reading.balance, daysLeft, now, zone(env), t) : null });
-    if (alertDue && taken) r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
+    if (alertDue && taken) {
+      r.push.body = `${t("Kıb-Tek took money off your balance.")} ${r.push.body}`;
+      r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
+    }
     ({ sent, errors } = await notify(env, user, r, { push: alertDue, fallback: alertDue }));
   }
   if (errors.length) console.error(errors.join("\n"));
@@ -87,7 +91,7 @@ async function readMeter(env, user, meter, now) {
     ...(sent.length && (low || daysDue) ? { lastLowAlertAt: iso } : {}),
     // Likewise: a warning nobody got is still due.
     daysWarned: worse && !(daysDue && sent.length) ? before : level,
-    ...(told ? { deductionsToldTo: now } : {}),
+    deductionsToldTo: told ? now : toldTo,
   });
   await scheduleNext(db, meter.id, nextRead(env, meter, now));
 }

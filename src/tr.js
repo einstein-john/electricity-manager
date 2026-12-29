@@ -26,6 +26,7 @@ export const TR = {
   "Tap to see how much, and what's left.": "Kesilen ve kalan tutarı görmek için dokunun.",
   "{amount} taken off. {left} left.": "{amount} kesildi. {left} kaldı.",
   "{amount} taken off.": "{amount} kesildi.",
+  "Kıb-Tek took money off your balance.": "Kıb-Tek bakiyenizden kesinti yaptı.",
   "About {n} days of electricity left": "Yaklaşık {n} günlük elektriğiniz kaldı",
   "About a day of electricity left": "Yaklaşık bir günlük elektriğiniz kaldı",
   "Less than a day of electricity left": "Bir günden az elektriğiniz kaldı",
