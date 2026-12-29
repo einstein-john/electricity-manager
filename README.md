@@ -57,6 +57,7 @@ Warning limit: 400.00 TL
   - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
   - **History** — Daily averages, weekly, monthly and yearly bar charts, top-ups, and expandable spending/payment breakdown.
   - **Alerts** — On-demand report trigger, custom low-balance threshold with days-left warnings, per-device push notification controls, meter switching, in-app feedback form, and owner invite management.
+- **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Alerts. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
 - **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
 
 ### Multi-Channel Alerts
@@ -115,7 +116,8 @@ electricity-manager/
 │   ├── 0001_accounts.sql   # users, members, logins, sessions, meters, readings, lookups, meta
 │   ├── 0002_feedback.sql   # In-app bug/feature report tracking
 │   ├── 0003_push.sql       # Per-device Web Push subscriptions
-│   └── 0004_telegram.sql   # Each person's own Telegram bot (token encrypted)
+│   ├── 0004_telegram.sql   # Each person's own Telegram bot (token encrypted)
+│   └── 0005_language.sql   # The language each person gets their messages in
 ├── test/                   # Miniflare integration & unit tests (mocked external services)
 └── wrangler.toml           # Worker bindings, cron schedule, rate limiter, and vars
 ```
@@ -155,6 +157,23 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 | Meter number lookups | 5 / day per user | Prevents enumerating other households' Kıb-Tek meters |
 | Manual report sends | 1 every 5 min (`REPORT_COOLDOWN_SECONDS`) | Prevents accidental spam |
 | In-app feedback issues | 5 / day per user · 30 / day globally | Prevents GitHub issue flooding |
+
+---
+
+### Languages
+Text is written in English where it's used, and its Turkish is looked up by that English text:
+
+```js
+t("Left on the meter")                                  // on a screen
+t("Enough for about {time}", { time })                  // with a value
+rich("<b>Time to top up.</b> The balance is low.")      // with tags (dashboard/app/rich.js)
+```
+
+- **Screens:** add the Turkish to `dashboard/lib/tr.js`.
+- **Alerts, emails and Telegram:** the Worker uses the same `t("…")`, made with `translator(user.lang)`; add the Turkish to `src/tr.js`.
+- **Errors from the Worker:** keep `json({ error: "…" })` in plain English, or `fail(status, "… {n} …", { n })` with values. The dashboard translates them, so their Turkish goes in `dashboard/lib/tr.js`.
+
+Text without Turkish shows in English, and the tests list it.
 
 ---
 

@@ -1,3 +1,4 @@
+import { translator } from "./i18n.js";
 import { round2 } from "./kibtek.js";
 
 export const KEEP_HOURS = 24 * 35; // ~a month of every reading plus margin (for the dashboard)
@@ -54,10 +55,10 @@ export function takenOff(readings) {
   return round2(sum);
 }
 
-export const deductionPush = (taken, balance) => ({
-  title: "Kıb-Tek took money off your balance",
-  body: "Tap to see how much, and what's left.",
-  detail: `${taken.toFixed(2)} TL taken off. ${balance.toFixed(2)} TL left.`,
+export const deductionPush = (taken, balance, t = translator()) => ({
+  title: t("Kıb-Tek took money off your balance"),
+  body: t("Tap to see how much, and what's left."),
+  detail: t("{amount} taken off. {left} left.", { amount: t.tl(taken), left: t.tl(balance) }),
   tag: "deduction",
 });
 
@@ -106,61 +107,67 @@ export function warningLevel(days, before = 0) {
 
 // The words for it. A day's use comes off the next morning, so with 2.5 days left the third
 // morning takes the balance below zero, and the day before that is the last one to top up.
-export function daysLeftText(balance, days, now, tz) {
-  if (balance <= 0) return { title: "Your electricity balance has run out", act: "Top up now. The power can be cut." };
-  const n = Math.max(1, Math.ceil(days));
-  const by = n === 1 ? "today" : n === 2 ? "tomorrow" : `by ${new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long" }).format(now + (n - 1) * 24 * 3600e3)}`;
-  return { title: n === 1 ? "Less than a day of electricity left" : `About ${Math.round(days) === 1 ? "a day" : `${Math.round(days)} days`} of electricity left`, act: `Top up ${by}.` };
+export function daysLeftText(balance, days, now, tz, t = translator()) {
+  if (balance <= 0) return { title: t("Your electricity balance has run out"), act: t("Top up now. The power can be cut.") };
+  const n = Math.max(1, Math.ceil(days)), about = Math.round(days);
+  if (n === 1) return { title: t("Less than a day of electricity left"), act: t("Top up today.") };
+  const day = new Intl.DateTimeFormat(t.locale, { timeZone: tz, weekday: "long" }).format(now + (n - 1) * 24 * 3600e3);
+  return {
+    title: about === 1 ? t("About a day of electricity left") : t("About {n} days of electricity left", { n: about }),
+    act: n === 2 ? t("Top up tomorrow.") : t("Top up by {day}.", { day }),
+  };
 }
 
 // `warn`: from daysLeftText, when this report is a days-left warning.
-export function buildReport(reading, a, env, now = new Date(), warn = null) {
+export function buildReport(reading, a, env, now = new Date(), t = translator(), warn = null) {
   const tz = env.TIMEZONE || "Europe/Istanbul";
-  const when = new Intl.DateTimeFormat("en-GB", {
+  const when = new Intl.DateTimeFormat(t.locale, {
     timeZone: tz, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
   }).format(now);
-  const tl = (n) => `${n.toFixed(2)} TL`;
+  const { tl } = t;
   const threshold = env.LOW_BALANCE_TL ? parseFloat(env.LOW_BALANCE_TL) : reading.warningLimit;
   const low = reading.balance <= threshold;
+  const usedIn = (u) => t("Used in the last {time}: {amount}", { time: fmtHours(u.hours, t), amount: tl(u.used) });
 
   const lines = [];
   if (warn) lines.push(`⚠️ ${warn.title}. ${warn.act}`, "");
-  lines.push(`${low || warn ? "⚠️" : "⚡"} Electricity report, ${when}`);
-  lines.push(`Account ${reading.accountNumber} (${reading.active ? "active" : "NOT ACTIVE"})`);
+  lines.push(`${low || warn ? "⚠️" : "⚡"} ${t("Electricity report, {when}", { when })}`);
+  lines.push(reading.active ? t("Account {account} (active)", { account: reading.accountNumber }) : t("Account {account} (NOT ACTIVE)", { account: reading.accountNumber }));
   lines.push("");
-  lines.push(`Balance: ${tl(reading.balance)}`);
-  if (a.topUp) lines.push(`Top-up detected: +${tl(a.topUp)}`);
-  if (a.lastHourUsed !== null) lines.push(`Used in the last hour: ${tl(a.lastHourUsed)}`);
-  if (a.used6h && a.used6h.hours >= 2) lines.push(`Used in the last ${fmtHours(a.used6h.hours)}: ${tl(a.used6h.used)}`);
-  if (a.used24h.hours >= 1) lines.push(`Used in the last ${fmtHours(a.used24h.hours)}: ${tl(a.used24h.used)}`);
-  if (a.used7d.hours >= 30) lines.push(`Used in the last ${fmtHours(a.used7d.hours)}: ${tl(a.used7d.used)}`);
-  if (a.hoursLeft !== null) lines.push(`At this rate it lasts about ${fmtHours(a.hoursLeft)}`);
-  if (a.lastHourUsed === null && !a.topUp) lines.push("First reading saved; usage shows from the next report.");
+  lines.push(t("Balance: {amount}", { amount: tl(reading.balance) }));
+  if (a.topUp) lines.push(t("Top-up detected: +{amount}", { amount: tl(a.topUp) }));
+  if (a.lastHourUsed !== null) lines.push(t("Used in the last hour: {amount}", { amount: tl(a.lastHourUsed) }));
+  if (a.used6h && a.used6h.hours >= 2) lines.push(usedIn(a.used6h));
+  if (a.used24h.hours >= 1) lines.push(usedIn(a.used24h));
+  if (a.used7d.hours >= 30) lines.push(usedIn(a.used7d));
+  if (a.hoursLeft !== null) lines.push(t("At this rate it lasts about {time}", { time: fmtHours(a.hoursLeft, t) }));
+  if (a.lastHourUsed === null && !a.topUp) lines.push(t("First reading saved; usage shows from the next report."));
   lines.push("");
   lines.push(low
-    ? `Balance is at or below your warning limit of ${tl(threshold)}. Time to top up.`
-    : `Warning limit: ${tl(threshold)}`);
+    ? t("Balance is at or below your warning limit of {amount}. Time to top up.", { amount: tl(threshold) })
+    : t("Warning limit: {amount}", { amount: tl(threshold) }));
 
   // For a lock screen: `body` has no amounts, `detail` is for people who chose to see them.
   const push = warn ? {
     title: warn.title,
-    body: `${warn.act} Tap to see your balance.`,
-    detail: `${tl(reading.balance)} left. ${warn.act}`,
+    body: `${warn.act} ${t("Tap to see your balance.")}`,
+    detail: `${t("{amount} left.", { amount: tl(reading.balance) })} ${warn.act}`,
     tag: "low",
   } : {
-    title: "Your electricity balance is low",
-    body: "Time to top up. Tap to see your balance.",
-    detail: `${tl(reading.balance)} left. Your warning level is ${tl(threshold)}.`,
+    title: t("Your electricity balance is low"),
+    body: t("Time to top up. Tap to see your balance."),
+    detail: t("{amount} left. Your warning level is {limit}.", { amount: tl(reading.balance), limit: tl(threshold) }),
     tag: "low",
   };
 
-  const subject = warn ? `⚠️ ${warn.title}` : `${low ? "⚠️ Low balance: " : "⚡ "}${tl(reading.balance)} on electricity`;
+  const amount = tl(reading.balance);
+  const subject = warn ? `⚠️ ${warn.title}` : low ? `⚠️ ${t("Low balance: {amount} on electricity", { amount })}` : `⚡ ${t("{amount} on electricity", { amount })}`;
   return { text: lines.join("\n"), low: low || Boolean(warn), push, subject };
 }
 
-function fmtHours(h) {
-  if (h < 48) return `${Math.round(h)} h`;
-  const d = Math.floor(h / 24);
-  const r = Math.round(h - d * 24);
-  return r ? `${d} days ${r} h` : `${d} days`;
+function fmtHours(hours, t) {
+  if (hours < 48) return t("{h} h", { h: Math.round(hours) });
+  const d = Math.floor(hours / 24);
+  const h = Math.round(hours - d * 24);
+  return h ? t("{d} days {h} h", { d, h }) : t("{d} days", { d });
 }

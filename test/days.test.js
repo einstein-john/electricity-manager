@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { start } from "./helpers.js";
+import { translator } from "../src/i18n.js";
 import { daysLeftText, usualDay, warningLevel } from "../src/report.js";
 import { derive, period } from "../dashboard/lib/derive.js";
 
@@ -50,6 +51,7 @@ test("says which day is the last one to top up", () => {
   assert.equal(daysLeftText(14, 1.4, mon, TZ).act, "Top up tomorrow.");
   assert.deepEqual(daysLeftText(5, 0.5, mon, TZ), { title: "Less than a day of electricity left", act: "Top up today." });
   assert.match(daysLeftText(-3, 0, mon, TZ).title, /run out/);
+  assert.deepEqual(daysLeftText(25, 2.5, mon, TZ, translator("tr")), { title: "Yaklaşık 3 günlük elektriğiniz kaldı", act: "En geç Çarşamba günü yükleme yapın." });
 });
 
 run("warned at three days and at one, by day, once each, and again after a top-up", OPEN, async (w) => {

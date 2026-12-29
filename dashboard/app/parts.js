@@ -3,13 +3,17 @@
 // Pieces the Now and History tabs share.
 import { useState } from "react";
 import { billedDay } from "../lib/derive.js";
+import { lang, locale, num, t } from "../lib/i18n.js";
 
-export const tl = (n) => (n === null || n === undefined ? "–" : n.toFixed(2));
+export const tl = (n) => (n === null || n === undefined ? "–" : num(n.toFixed(2)));
+// The same in two parts, for the big figure: "12" and ".50".
+export const split = (n) => { const s = tl(n ?? 0); return [s.slice(0, -3), s.slice(-3)]; };
 export const r2 = (n) => Math.round(n * 100) / 100;
-const fmtDay = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short" }).format(new Date(t));
-export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const fmtDay = (at, tz) => new Intl.DateTimeFormat(locale(), { timeZone: tz, weekday: "long", day: "numeric", month: "short" }).format(new Date(at));
+export const days = (n) => (n === 1 ? t("1 day") : t("{n} days", { n }));
+const hours = (n) => (n === 1 ? t("1 hour") : t("{n} hours", { n }));
 // Hours below two days, days above.
-export const lasts = (days) => (days < 2 ? plural(Math.round(days * 24), "hour") : plural(Math.round(days), "day"));
+export const lasts = (n) => (n < 2 ? hours(Math.round(n * 24)) : days(Math.round(n)));
 
 // The daily chart plus one sentence about the picked day.
 export function Days({ d, p, month = false }) {
@@ -22,11 +26,11 @@ export function Days({ d, p, month = false }) {
     <>
       <DayChart bars={p.bars} picked={picked} onPick={(k) => setPicked(k === picked ? null : k)} month={month} />
       <div className="hx-detail" aria-live="polite">
-        <div>{day ? <><b>{fmtDay(day.t, d.tz)}</b><span>{explain(day, d, p)}</span></> : <span>{month ? "Use the arrows to look at each day." : "Tap a day to see more."}</span>}</div>
+        <div>{day ? <><b>{fmtDay(day.t, d.tz)}</b><span>{explain(day, d, p)}</span></> : <span>{month ? t("Use the arrows to look at each day.") : t("Tap a day to see more.")}</span>}</div>
         {month && stops.length > 0 && (
           <div className="hx-step">
-            <button aria-label="Earlier day" disabled={at === 0} onClick={() => setPicked(stops[at < 0 ? stops.length - 1 : at - 1].key)}><Arrow flip /></button>
-            <button aria-label="Later day" disabled={at < 0 || at === stops.length - 1} onClick={() => setPicked(stops[at + 1].key)}><Arrow /></button>
+            <button aria-label={t("Earlier day")} disabled={at === 0} onClick={() => setPicked(stops[at < 0 ? stops.length - 1 : at - 1].key)}><Arrow flip /></button>
+            <button aria-label={t("Later day")} disabled={at < 0 || at === stops.length - 1} onClick={() => setPicked(stops[at + 1].key)}><Arrow /></button>
           </div>
         )}
       </div>
@@ -36,18 +40,21 @@ export function Days({ d, p, month = false }) {
 
 // One plain sentence about a day.
 function explain(b, d, p) {
-  if (b.pending) return "Not known yet. Kıb-Tek takes it off at about 2 AM the next morning.";
+  if (b.pending) return t("Not known yet. Kıb-Tek takes it off at about 2 AM the next morning.");
   if (b.unknown) {
     const st = d.steps.filter((s) => billedDay(s, d.tz) === b.key);
     const credit = r2(st.reduce((n, s) => n + s.credit, 0));
-    if (st.some((s) => s.charge > 0)) return "Can't tell. The balance ran out, so use and fees are mixed together.";
-    if (credit > 0) return `Can't tell. The balance went up by ${tl(credit)} TL overnight, which hides what you used.`;
-    return "Can't tell. The app started partway through this day.";
+    if (st.some((s) => s.charge > 0)) return t("Can't tell. The balance ran out, so use and fees are mixed together.");
+    if (credit > 0) return t("Can't tell. The balance went up by {amount} TL overnight, which hides what you used.", { amount: tl(credit) });
+    return t("Can't tell. The app started partway through this day.");
   }
-  if (b.value === null) return "Nothing recorded. The app wasn't running yet.";
-  if (b.covers > 1) return `${tl(b.value)} TL, but this covers ${b.covers} days because an update was missed.`;
+  if (b.value === null) return t("Nothing recorded. The app wasn't running yet.");
+  if (b.covers > 1) return t("{amount} TL, but this covers {n} days because an update was missed.", { amount: tl(b.value), n: b.covers });
   const ratio = p.avg > 0 ? b.value / p.avg : 1;
-  return `You used ${tl(b.value)} TL, ${ratio > 1.15 ? "more than" : ratio < 0.85 ? "less than" : "about the same as"} your daily average.`;
+  const amount = tl(b.value);
+  if (ratio > 1.15) return t("You used {amount} TL, more than your daily average.", { amount });
+  if (ratio < 0.85) return t("You used {amount} TL, less than your daily average.", { amount });
+  return t("You used {amount} TL, about the same as your daily average.", { amount });
 }
 
 // One bar per month, showing the average day so months of different length compare fairly.
@@ -56,12 +63,12 @@ export function Months({ list }) {
   const max = Math.max(...list.map((m) => m.avg), 0.01);
   const top = list.reduce((a, b) => (b.avg > a.avg ? b : a));
   const m = list.find((x) => x.key === picked) || null;
-  const name = (x, month) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month, ...(month === "long" ? { year: "numeric" } : {}) }).format(x.t);
+  const name = (x, month) => new Intl.DateTimeFormat(locale(), { timeZone: "UTC", month, ...(month === "long" ? { year: "numeric" } : {}) }).format(x.t);
   return (
     <>
       <div className="hx-chart">
         {list.map((x) => (
-          <button key={x.key} className={`hx-day ${picked === x.key ? "on" : ""}`} aria-pressed={picked === x.key} aria-label={`${name(x, "long")}, ${tl(x.avg)} TL a day`} onClick={() => setPicked(picked === x.key ? null : x.key)}>
+          <button key={x.key} className={`hx-day ${picked === x.key ? "on" : ""}`} aria-pressed={picked === x.key} aria-label={t("{month}, {amount} TL a day", { month: name(x, "long"), amount: tl(x.avg) })} onClick={() => setPicked(picked === x.key ? null : x.key)}>
             <span className="hx-plot">
               <span className="hx-val">{list.length > 7 ? Math.round(x.avg) : tl(x.avg)}</span>
               <span className={`hx-bar ${x === top ? "top" : ""}`} style={{ height: `${Math.max(2, (x.avg / max) * 82)}%` }} />
@@ -70,9 +77,9 @@ export function Months({ list }) {
           </button>
         ))}
       </div>
-      <div className="hx-key"><span><i className="top" />Highest month</span></div>
+      <div className="hx-key"><span><i className="top" />{t("Highest month")}</span></div>
       <div className="hx-detail" aria-live="polite">
-        <div>{m ? <><b>{name(m, "long")}</b><span>{`You used about ${tl(m.avg)} TL a day. That's ${tl(m.total)} TL over the ${plural(m.days, "day")} we could count.`}</span></> : <span>TL a day, on average. Tap a month to see more.</span>}</div>
+        <div>{m ? <><b>{name(m, "long")}</b><span>{t("You used about {avg} TL a day. That's {total} TL over the {days} we could count.", { avg: tl(m.avg), total: tl(m.total), days: days(m.days) })}</span></> : <span>{t("TL a day, on average. Tap a month to see more.")}</span>}</div>
       </div>
     </>
   );
@@ -89,7 +96,7 @@ function DayChart({ bars, picked, onPick, month }) {
       <div className={`hx-chart ${month ? "month" : ""}`}>
         {bars.map((b, i) => {
           const none = b.value === null;
-          const text = none ? (b.pending ? "not known yet" : b.unknown ? "can't tell" : "nothing recorded") : `${tl(b.value)} TL`;
+          const text = none ? (b.pending ? t("not known yet") : b.unknown ? t("can't tell") : t("nothing recorded")) : `${tl(b.value)} TL`;
           return (
             <button key={b.key} className={`hx-day ${picked === b.key ? "on" : ""}`} aria-pressed={picked === b.key} aria-label={`${b.label}, ${text}`} onClick={() => onPick(b.key)}>
               <span className="hx-plot">
@@ -104,9 +111,9 @@ function DayChart({ bars, picked, onPick, month }) {
         })}
       </div>
       <div className="hx-key">
-        {top && <span><i className="top" />Highest day</span>}
-        {hasGap && <span><i className="gap" />Can't tell</span>}
-        {hasPending && <span><i className="wait" />Not in yet</span>}
+        {top && <span><i className="top" />{t("Highest day")}</span>}
+        {hasGap && <span><i className="gap" />{t("Can't tell")}</span>}
+        {hasPending && <span><i className="wait" />{t("Not in yet")}</span>}
       </div>
     </>
   );
@@ -136,9 +143,9 @@ export function More({ title, count, children }) {
 // form their site sends; paying happens entirely there.
 export function PayLink({ account, type }) {
   return (
-    <form method="post" action={`https://online.kibtek.com/?lang=en&t=${type}`} target="_blank" rel="noopener">
+    <form method="post" action={`https://online.kibtek.com/?lang=${lang()}&t=${type}`} target="_blank" rel="noopener">
       <input type="hidden" name="sAccNo" value={account} />
-      <button className="primary">{type === "postpaid" ? "Pay on Kıb-Tek" : "Top up on Kıb-Tek"}</button>
+      <button className="primary">{type === "postpaid" ? t("Pay on Kıb-Tek") : t("Top up on Kıb-Tek")}</button>
     </form>
   );
 }

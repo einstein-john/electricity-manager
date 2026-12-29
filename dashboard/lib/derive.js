@@ -7,6 +7,8 @@
 // User corrections (payments not seen as a rise, drops that were charges) come from the
 // Worker's KV via /history, never from the code; the page passes them in.
 
+import { locale, t } from "./i18n.js";
+
 const H = 3600e3;
 const r2 = (n) => Math.round(n * 100) / 100;
 export const TOPUP_MIN = 50;
@@ -219,9 +221,9 @@ function summarise(d, bars, inSpan, now, title, span = 24 * H) {
   };
 }
 
-const hourLabel = (t, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit" }).format(new Date(t));
-const dayLabel = (t, tz, range) =>
-  new Intl.DateTimeFormat("en-GB", range === "week" ? { timeZone: tz, weekday: "short" } : { timeZone: tz, day: "numeric" }).format(new Date(t));
+const hourLabel = (at, tz) => new Intl.DateTimeFormat(locale(), { timeZone: tz, hour: "2-digit" }).format(new Date(at));
+const dayLabel = (at, tz, range) =>
+  new Intl.DateTimeFormat(locale(), range === "week" ? { timeZone: tz, weekday: "short" } : { timeZone: tz, day: "numeric" }).format(new Date(at));
 
 export function fmtLeft(h) {
   if (h === null) return "–";
@@ -230,19 +232,19 @@ export function fmtLeft(h) {
 }
 
 export function fmtWhen(iso, tz, now = Date.now()) {
-  if (!iso) return "Never";
-  const t = Date.parse(iso);
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(t);
-  if (dayKey(t, tz) === dayKey(now, tz)) return `Today, ${time}`;
-  if (dayKey(t, tz) === dayKey(now - 24 * H, tz)) return `Yesterday, ${time}`;
-  return `${new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(t)}, ${time}`;
+  if (!iso) return t("Never");
+  const at = Date.parse(iso);
+  const time = new Intl.DateTimeFormat(locale(), { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(at);
+  if (dayKey(at, tz) === dayKey(now, tz)) return t("Today, {time}", { time });
+  if (dayKey(at, tz) === dayKey(now - 24 * H, tz)) return t("Yesterday, {time}", { time });
+  return `${new Intl.DateTimeFormat(locale(), { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(at)}, ${time}`;
 }
 
 export function ago(iso, now = Date.now()) {
-  if (!iso) return "No readings yet";
+  if (!iso) return t("No readings yet");
   const m = Math.round((now - Date.parse(iso)) / 60000);
-  if (m < 2) return "Updated just now";
-  if (m < 60) return `Updated ${m} min ago`;
+  if (m < 2) return t("Updated just now");
+  if (m < 60) return t("Updated {n} min ago", { n: m });
   const h = Math.round(m / 60);
-  return `Updated ${h} h ago`;
+  return t("Updated {n} h ago", { n: h });
 }

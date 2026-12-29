@@ -1,6 +1,7 @@
 // Telegram messages. The owner's bot comes from the Worker's secrets; anyone (the owner too) can
 // connect a bot of their own in the app, which then sends only to them.
-import { json, open, randomToken, seal } from "./util.js";
+import { translator } from "./i18n.js";
+import { fail, json, open, randomToken, seal } from "./util.js";
 
 const REFUSED = [400, 401, 403, 404]; // the token was replaced, or the bot was deleted or blocked
 
@@ -102,8 +103,8 @@ async function findChat(env, user, now) {
     chat = find(list);
     // Telegram gives the oldest messages first; a busy bot's newest have to be asked for.
     if (!chat && list.length === 100) chat = find(await call(token, "getUpdates", { offset: -100, limit: 100 }));
-    if (!chat) return json({ error: `Nothing from you yet. Open @${row.bot} in Telegram, press Start, then come back here.` }, 409);
-    await call(token, "sendMessage", message(chat, "✅ VoltWise is connected. Your electricity alerts will come here.", false));
+    if (!chat) return fail(409, "Nothing from you yet. Open @{bot} in Telegram, press Start, then come back here.", { bot: row.bot });
+    await call(token, "sendMessage", message(chat, `✅ ${translator(user.lang)("VoltWise is connected. Your electricity alerts will come here.")}`, false));
   } catch (e) { return problem(e); }
   // Unless it was disconnected or replaced while we were asking Telegram.
   await env.DB.prepare("UPDATE telegram_bots SET chat_id = ? WHERE user_id = ? AND code = ?").bind(String(chat), user.id, row.code).run();
