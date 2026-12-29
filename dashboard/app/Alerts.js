@@ -42,7 +42,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
         {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
         <Notifications push={push} where={where} />
         <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
-        <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid && (data.user.owner || tg.reports) ? "Every 6 hours, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
+        <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid && (data.user.owner || tg.reports) ? "Daily at 9 AM, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
       <h2>Account</h2>

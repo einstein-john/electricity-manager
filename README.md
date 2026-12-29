@@ -63,7 +63,7 @@ Warning limit: 400.00 TL
 - **Native Web Push (Android, iOS 16.4+ Home Screen, Desktop)** — Implemented from scratch in `src/push.js` using Web Crypto (VAPID RFC 8292 + `aes128gcm` RFC 8188/8291) with auto-generated keys stored in D1. Supports up to 5 devices per person and hides TL amounts on the lock screen unless explicitly opted in.
 - **Email alerts via Resend** — Passwordless sign-in emails, low-balance/bill alerts, and on-demand reports.
 - **Your own Telegram bot** — Anyone can connect a bot under Alerts by pasting its BotFather token; pressing Start in the bot finds the chat ID. Alerts then come from that bot instead of by email, with email as the fallback if the bot stops working. A report every 6 hours is optional.
-- **Owner Telegram bot** — Scheduled reports (every 6 hours by default), error notifications, and instant alerts when users submit bug reports or feature requests.
+- **Owner Telegram bot** — Scheduled report once a day (9 AM local by default), error notifications, and instant alerts when users submit bug reports or feature requests.
 
 ### Privacy & Security by Default
 - **Passwordless auth** — One-time magic links (protected against email-scanner pre-fetching via `/signin`) paired with a 6-digit code for iOS/Android Home Screen PWAs. Only SHA-256 hashes of tokens, codes, and 90-day `HttpOnly; Secure; SameSite=Strict` sessions are stored.
@@ -228,7 +228,8 @@ VoltWise is designed as a single shared instance: pushing to `main` deploys the 
 | `SIGNUP` | `"open"` | `"open"` (anyone can sign up) or `"invite"` (only emails added by the owner under Alerts → People) |
 | `TIMEZONE` | `"Europe/Athens"` | Local timezone for Northern Cyprus (`UTC+2` winter / `UTC+3` summer) |
 | `LOW_BALANCE_TL` | `"200"` | Initial owner warning threshold (TL) on first migration; all users customize theirs in-app |
-| `REPORT_EVERY_HOURS` | `"6"` | Owner's routine Telegram report cadence (e.g. `00:00`, `06:00`, `12:00`, `18:00`) |
+| `REPORT_HOUR` | `"9"` | Local hour of the daily Telegram report (Kıb-Tek posts its update overnight) |
+| `READ_EVERY_HOURS` | `"3"` | How often prepaid meters are read (local 00/03/06/09 …); postpaid stays hourly |
 | `REPORT_COOLDOWN_SECONDS` | `"300"` | Minimum seconds between manual "Send report" requests |
 | `PUSH_CONTACT` | Repo URL | `mailto:` or `https:` contact URI required by Web Push services (VAPID `sub`) |
 

@@ -21,7 +21,7 @@ async function connect(w, s, chat = 42, token = TOKEN, name = "my_volt_bot") {
   return tg(w, s, "POST");
 }
 const dueNow = (w) => w.db.prepare("UPDATE meters SET next_read_at = 0").run();
-const EVENING = "2027-01-04T17:00:00Z", MIDNIGHT = "2027-01-04T22:00:00Z"; // 19:00 and 00:00 local
+const EVENING = "2027-01-04T17:00:00Z", MIDNIGHT = "2027-01-04T22:00:00Z", MORNING = "2027-01-05T07:00:00Z"; // 19:00, 00:00 and 09:00 local
 
 run("a pasted token finds the bot, and the code finds the right chat", OPEN, async (w) => {
   const s = await w.signIn("a@example.com");
@@ -104,13 +104,13 @@ run("routine reports only for those who ask, and never by email", OPEN, async (w
   const s = await person(w, "a@example.com", "00777777", 500);
   await connect(w, s);
   w.net.telegram.length = 0; w.net.emails.length = 0;
-  await dueNow(w); await w.tick(MIDNIGHT);
+  await dueNow(w); await w.tick(MORNING);
   assert.equal(w.net.telegram.length, 0);
   assert.equal((await tg(w, s, "POST", { reports: true })).reports, true);
-  await dueNow(w); await w.tick(MIDNIGHT);
+  await dueNow(w); await w.tick(MORNING);
   assert.deepEqual(w.net.telegram.map((m) => [m.chat_id, m.disable_notification]), [["42", true]]);
   delete w.net.bots[TOKEN];
-  await dueNow(w); await w.tick("2027-01-05T04:00:00Z");
+  await dueNow(w); await w.tick("2027-01-06T07:00:00Z"); // the next day's report
   assert.equal(w.net.telegram.length, 2);
   assert.equal(w.net.emails.length, 0);
 });

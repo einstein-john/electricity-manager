@@ -10,8 +10,8 @@ keep_vars = true
 # previews get no storage, tokens or variables, so they can't touch the live data or send messages.
 previews = {}
 
-# Every 5 minutes: reads up to 4 meters that are due (see BATCH in src/meter.js). Each meter is
-# read about once an hour, and again after 20 minutes if Kıb-Tek didn't answer.
+# Every 5 minutes: reads up to 4 meters that are due (see BATCH in src/meter.js). Prepaid meters
+# are read every READ_EVERY_HOURS, postpaid hourly, and again after 20 minutes if Kıb-Tek didn't answer.
 [triggers]
 crons = ["*/5 * * * *"]
 
@@ -41,9 +41,11 @@ TIMEZONE = "Europe/Athens"   # Northern Cyprus local time (UTC+2 in winter, UTC+
 # The owner's warning level (TL) when their meter is first copied over. Everyone, the owner
 # included, changes theirs in the app; new people start with Kıb-Tek's own limit.
 LOW_BALANCE_TL = "200"
-# The owner's Telegram report every N hours (local 00/06/12/18 for 6). Low-balance alerts go out
-# straight away the first time it happens.
-REPORT_EVERY_HOURS = "6"
+# One Telegram report a day at this local hour (Kıb-Tek posts its update overnight, usually by
+# 3 AM). Low-balance alerts go out at the first reading that shows it.
+REPORT_HOUR = "9"
+# Prepaid meters are read every N hours (local 00/03/06/09 …); postpaid stays hourly.
+READ_EVERY_HOURS = "3"
 # Minimum seconds between reports sent by hand.
 REPORT_COOLDOWN_SECONDS = "300"
 # Who the push services (Google, Apple, Mozilla, Microsoft) can contact about our notifications.

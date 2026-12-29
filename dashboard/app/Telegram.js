@@ -34,7 +34,7 @@ export default function Telegram({ tg, reportsOffered, onChanged }) {
       <Item icon={<Plane />} title="Telegram" sub={sub} right={right} />
       {adding && <AddBot busy={busy} onSave={(token) => change("PUT", { token })} onCancel={() => { setAdding(false); setError(null); }} />}
       {!adding && state === "waiting" && <PressStart tg={tg} busy={busy} run={run} onChanged={onChanged} onCancel={() => change("DELETE")} />}
-      {state === "on" && !adding && reportsOffered && <label className="check"><input type="checkbox" checked={tg.reports} disabled={busy} onChange={(e) => change("POST", { reports: e.target.checked })} /><span>Also send me a report every 6 hours, without a sound.</span></label>}
+      {state === "on" && !adding && reportsOffered && <label className="check"><input type="checkbox" checked={tg.reports} disabled={busy} onChange={(e) => change("POST", { reports: e.target.checked })} /><span>Also send me a daily report at 9 AM, without a sound.</span></label>}
       {error && <p className="form-err" role="alert">{error}</p>}
     </div>
   );

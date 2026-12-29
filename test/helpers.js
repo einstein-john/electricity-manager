@@ -25,7 +25,7 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
     ...(port ? { port } : {}),
     bindings: {
       TRIGGER_TOKEN: "secret", RESEND_API_KEY: "re_test", EMAIL_FROM: "VoltWise <login@example.com>", OWNER_EMAIL: "Owner@example.com",
-      TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1", TIMEZONE: "Europe/Athens", REPORT_EVERY_HOURS: "6", LOW_BALANCE_TL: "200", SIGNUP: "invite", PUSH_CONTACT: "https://app.example.com", ...vars,
+      TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1", TIMEZONE: "Europe/Athens", REPORT_HOUR: "9", READ_EVERY_HOURS: "3", LOW_BALANCE_TL: "200", SIGNUP: "invite", PUSH_CONTACT: "https://app.example.com", ...vars,
     },
     outboundService: async (req) => {
       const u = new URL(req.url);

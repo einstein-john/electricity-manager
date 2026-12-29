@@ -161,7 +161,7 @@ run("the owner invites people, and removing one signs them out and stops their m
   assert.deepEqual(w.net.kib, ["00123456"]);
 });
 
-run("hourly readings: owner's routine reports, one low alert each, nobody else spammed", { kv: ownerKv(), vars: { SIGNUP: "open" } }, async (w) => {
+run("3-hourly readings: the owner's daily 9 AM report, one low alert each, nobody else spammed", { kv: ownerKv(), vars: { SIGNUP: "open" } }, async (w) => {
   Object.assign(w.net.balances, { "00123456": 300, "00777777": 500 });
   const s = await w.signIn("a@example.com");
   await w.call("PUT", "/app/meter", { session: s, body: { account: "00777777", mine: true } });
@@ -169,21 +169,25 @@ run("hourly readings: owner's routine reports, one low alert each, nobody else s
   w.net.emails.length = 0; w.net.kib.length = 0;
   await w.tick("2027-01-04T17:00:00Z"); // 19:00 local, no report due
   assert.equal(w.net.kib.length, 2);
-  await w.tick("2027-01-04T17:05:00Z"); // nothing due yet
+  await w.tick("2027-01-04T18:00:00Z"); // 20:00: next read is at 21:00
   assert.equal(w.net.kib.length, 2);
+  await w.tick("2027-01-04T19:00:00Z"); // 21:00
+  assert.equal(w.net.kib.length, 4);
   assert.equal(w.net.telegram.length, 0);
-  await w.tick("2027-01-04T22:00:00Z"); // midnight local: the owner's report
-  assert.equal(w.net.telegram.length, 1);
-  assert.equal(w.net.emails.length, 0);
   w.net.balances["00777777"] = 390; // below Kıb-Tek's 400
   w.net.emailStatus = 500;
-  await w.tick("2027-01-04T23:00:00Z"); // the alert can't be sent...
+  await w.tick("2027-01-04T22:00:00Z"); // midnight: the alert can't be sent...
   w.net.emailStatus = 200;
-  await w.tick("2027-01-05T00:00:00Z"); // ...so it's tried again
-  await w.tick("2027-01-05T01:00:00Z"); // still low: no repeat
+  await w.tick("2027-01-05T01:00:00Z"); // ...so it's tried at the next read (03:00)
+  await w.tick("2027-01-05T04:00:00Z"); // still low: no repeat
   assert.equal(w.net.emails.length, 2);
   assert.match(w.net.emails[1].subject, /Low balance/);
+  assert.equal(w.net.telegram.length, 0);
+  await w.tick("2027-01-05T07:00:00Z"); // 09:00 local: the owner's daily report
   assert.equal(w.net.telegram.length, 1);
+  await w.tick("2027-01-05T10:00:00Z"); // 12:00: not again today
+  assert.equal(w.net.telegram.length, 1);
+  assert.equal(w.net.emails.length, 2);
 });
 
 run("overlapping runs never read a meter twice, and a big group is spread over runs", { kv: ownerKv() }, async (w) => {

@@ -103,11 +103,11 @@ run("the owner's routine and hand-sent reports don't notify, alerts do", { kv: {
   const p = phone(FCM + "o");
   await turnOn(w, s, p);
   w.net.pushes.length = 0;
-  await w.tick("2027-01-04T22:00:00Z"); // midnight local: routine report
+  await w.tick("2027-01-05T07:00:00Z"); // 09:00 local: the daily report
   await w.call("POST", "/app/report", { session: s });
   assert.deepEqual([w.net.telegram.length, w.net.pushes.length], [2, 0]);
   w.net.balances["00123456"] = 150;
-  await w.tick("2027-01-04T23:00:00Z");
+  await w.tick("2027-01-05T10:00:00Z"); // next read, 12:00 local
   assert.deepEqual([w.net.telegram.length, w.net.pushes.length], [3, 1]);
 });
 

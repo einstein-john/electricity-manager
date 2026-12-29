@@ -27,7 +27,7 @@ async function readMeter(env, user, meter, now) {
   // people who asked for them on their own Telegram bot; never by email, which would use up the
   // daily allowance that sign-ins need.
   const postpaid = meter.type === "postpaid"; // only hears from us when something happens
-  const reportDue = !postpaid && isReportHour(env, new Date(now)) && now - (Date.parse(st.lastReportAt || 0) || 0) > 50 * 60e3 && (Boolean(user.is_owner) || (await wantsReports(env, user)));
+  const reportDue = !postpaid && reportIsDue(env, now, st.lastReportAt) && (Boolean(user.is_owner) || (await wantsReports(env, user)));
 
   let reading;
   try {
@@ -41,14 +41,14 @@ async function readMeter(env, user, meter, now) {
       ...(sent.length ? { lastSent: { at: iso, channels: sent, low: Boolean(st.lastLow), manual: false } } : {}),
       ...(sent.length && reportDue ? { lastReportAt: iso } : {}),
     });
-    await scheduleNext(db, meter.id, Math.min(now + RETRY, nextHour(now)));
+    await scheduleNext(db, meter.id, Math.min(now + RETRY, nextRead(env, meter, now)));
     throw e;
   }
 
   await addReading(db, meter.id, now, reading, meter.type);
   if (postpaid) {
     await tellPostpaid(env, user, meter, reading, now);
-    await scheduleNext(db, meter.id, nextHour(now));
+    await scheduleNext(db, meter.id, nextRead(env, meter, now));
     return;
   }
   const low = reading.balance <= limitFor(meter, reading);
@@ -64,7 +64,7 @@ async function readMeter(env, user, meter, now) {
     ...(sent.length && reportDue ? { lastReportAt: iso } : {}),
     ...(sent.length && low ? { lastLowAlertAt: iso } : {}),
   });
-  await scheduleNext(db, meter.id, nextHour(now));
+  await scheduleNext(db, meter.id, nextRead(env, meter, now));
 }
 
 // Sends each new bill, payment, reminder or meter change once.
@@ -125,11 +125,28 @@ async function wantsReports(env, user) {
   return Boolean(bot?.chat_id && bot.reports);
 }
 
-// True on local hours 00, 06, 12, 18 (for the default of 6) in TIMEZONE.
-export function isReportHour(env, now = new Date()) {
-  const every = Math.max(1, Number(env.REPORT_EVERY_HOURS) || 6);
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: env.TIMEZONE || "Europe/Athens", hour: "2-digit", hourCycle: "h23" }).format(now));
-  return hour % every === 0;
+const localHour = (env, t) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: env.TIMEZONE || "Europe/Athens", hour: "2-digit", hourCycle: "h23" }).format(new Date(t)));
+const localDay = (env, t) => new Intl.DateTimeFormat("en-CA", { timeZone: env.TIMEZONE || "Europe/Athens" }).format(new Date(t));
+
+// Kıb-Tek posts one update a night (usually by 3 AM), so the report goes out once a day at
+// REPORT_HOUR local time (9 by default). If that read fails it's tried again for up to 6 hours,
+// then skipped until the next day.
+export function reportIsDue(env, now, lastReportAt) {
+  const at = Number(env.REPORT_HOUR ?? 9), h = localHour(env, now);
+  if (h < at || h >= at + 6) return false;
+  const last = Date.parse(lastReportAt || 0) || 0;
+  return !(localDay(env, last) === localDay(env, now) && localHour(env, last) >= at);
+}
+
+// Prepaid balances change once a night, so they're read every READ_EVERY_HOURS hours (3 by
+// default) on local hours 00, 03, 06, 09 … so a read lands at the report hour. Postpaid
+// meters stay hourly so power cuts and new bills are noticed quickly.
+export function nextRead(env, meter, now) {
+  if (meter.type === "postpaid") return nextHour(now);
+  const every = Math.max(1, Number(env.READ_EVERY_HOURS) || 3);
+  let t = nextHour(now);
+  for (let i = 0; i < 24 && localHour(env, t) % every !== 0; i++) t += 3600e3;
+  return t;
 }
 
 // What the app's screens need for one meter.
