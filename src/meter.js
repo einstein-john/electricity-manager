@@ -57,13 +57,17 @@ async function readMeter(env, user, meter, now) {
   }
   const low = reading.balance <= limitFor(meter, reading);
   const alertDue = low && !st.lastLow;
-  // What was taken off since the last time we said so (or in the last day, if we never have).
-  const taken = takenOff(await getReadings(db, meter.id, st.deductionsToldTo ?? now - 24 * 3600e3));
+  // What was taken off since the last time we said so. Meters from before this existed start a day back.
+  const toldTo = st.deductionsToldTo ?? now - 24 * 3600e3;
+  const taken = takenOff(await getReadings(db, meter.id, toldTo));
   let sent = [], errors = [];
   if (reportDue || alertDue) {
     const r = await report(env, user, meter, reading, now);
     const t = translator(user.lang);
-    if (alertDue && taken) r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
+    if (alertDue && taken) {
+      r.push.body = `${t("Kıb-Tek took money off your balance.")} ${r.push.body}`;
+      r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
+    }
     ({ sent, errors } = await notify(env, user, await named(env, user, meter, r), { push: alertDue, fallback: alertDue }));
   }
   if (errors.length) console.error(errors.join("\n"));
@@ -77,7 +81,7 @@ async function readMeter(env, user, meter, now) {
     ...(sent.length ? { lastSent: { at: iso, channels: sent, low, manual: false } } : {}),
     ...(sent.length && reportDue ? { lastReportAt: iso } : {}),
     ...(sent.length && low ? { lastLowAlertAt: iso } : {}),
-    ...(told ? { deductionsToldTo: now } : {}),
+    deductionsToldTo: told ? now : toldTo,
   });
   await scheduleNext(db, meter.id, nextRead(env, meter, now));
 }
