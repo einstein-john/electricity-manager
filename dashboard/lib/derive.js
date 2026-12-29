@@ -118,6 +118,38 @@ export function prevKey(key) {
 export function billedDay(s, tz) {
   return s.charge > 0 || s.topUp > 0 ? dayKey(s.t, tz) : prevKey(dayKey(s.t, tz));
 }
+const nextDay = (key) => new Date(Date.parse(key) + 24 * H).toISOString().slice(0, 10);
+
+// One entry per calendar month that has at least one known day, oldest first, for up to a year:
+// the average day (months aren't all complete, so totals can't be compared) and what it's based on.
+// `data.older` holds the balance changes from before `data.readings`, as [time, balance].
+export function months(data, now = Date.now(), { chargeAt = [] } = {}) {
+  const tz = data.timezone || "Europe/Athens";
+  const all = [...(data.older || []).map(([t, balance]) => ({ time: new Date(t).toISOString(), balance })), ...(data.readings || [])]
+    .filter((r) => typeof r.balance === "number");
+  if (all.length < 2) return [];
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }); // made once: this covers years
+  const used = new Map(), mixed = new Set();
+  let end = prevKey(day.format(Date.parse(all[all.length - 1].time))); // the last day whose update has been read
+  let updated = false;
+  for (const s of steps(all, chargeAt)) {
+    if (!s.used && !s.charge && !s.credit) continue;
+    const at = day.format(s.t), billed = prevKey(at);
+    if (s.charge) { mixed.add(at); continue; }
+    if (s.credit) mixed.add(billed); else used.set(billed, (used.get(billed) || 0) + s.used);
+    updated = billed === end;
+  }
+  if (!updated && Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(new Date(all[all.length - 1].time))) < 3) end = prevKey(end);
+  const out = new Map();
+  for (let k = nextDay(day.format(Date.parse(all[0].time))); k <= end; k = nextDay(k)) {
+    if (mixed.has(k)) continue;
+    const key = k.slice(0, 7), m = out.get(key) || { key, total: 0, days: 0 };
+    m.total = r2(m.total + (used.get(k) || 0)); m.days++;
+    out.set(key, m);
+  }
+  const from = day.format(now - 334 * 24 * H).slice(0, 7); // eleven months back
+  return [...out.values()].filter((m) => m.key >= from).map((m) => ({ ...m, avg: r2(m.total / m.days), t: Date.parse(`${m.key}-15T12:00:00Z`) }));
+}
 // How many daily updates a step covers: more than one when readings were missing across a morning.
 function daysCovered(s, tz) {
   let n = 0, k = dayKey(s.t, tz);
@@ -144,7 +176,7 @@ export function period(d, range, now = Date.now()) {
     keys.add(key);
     const billed = d.steps.filter((s) => billedDay(s, d.tz) === key);
     // Not known until the next morning's update has been read.
-    const nextKey = dayKey(Date.parse(key + "T12:00:00Z") + 24 * H, "UTC");
+    const nextKey = nextDay(key);
     const pending = latestKey === null || latestKey < nextKey || (latestKey === nextKey && latestLocalHour < 3 && !billed.some((s) => s.used > 0 || s.credit > 0));
     const covers = Math.max(1, ...billed.filter((s) => s.used > 0 || s.credit > 0).map((s) => daysCovered(s, d.tz)));
     // Unknown when the update was a net credit, a charge happened that day, or the day began

@@ -44,8 +44,8 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
           ? <Item icon={<Gauge />} title={t("What we tell you")} sub={data.due === null ? t("Power cuts, {told}. Bills too, if Kıb-Tek shows an amount", { told }) : t("New bills, payments, due dates and power cuts, {told}", { told })} />
           : <Limit limit={d.limit} where={told} onSaved={onChanged} />}
         {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
-        <Notifications push={push} where={where} />
-        <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
+        <Notifications push={push} where={where} postpaid={postpaid} />
+        <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance or few days left")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title={t("Last report")} sub={telegram && !postpaid && (data.user.owner || tg.reports) ? t("Daily at 9 AM, or sent from here") : t("Sent from here")} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
@@ -64,7 +64,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
 }
 
 const PUSH_TEXT = {
-  on: () => t("On"),
+  on: (where, postpaid) => (postpaid ? t("On") : t("On. You also hear here when Kıb-Tek takes money off, from 9 AM")),
   off: (where) => t("Get alerts here too, as well as {where}", { where }),
   error: () => t("Couldn't check. Reload the page to try again"),
   blocked: () => t("Blocked. On a computer, click the icon to the left of the web address and allow notifications. On a phone, allow them in its settings. Then open VoltWise again"),
@@ -74,13 +74,13 @@ const PUSH_TEXT = {
 };
 
 // Per device: each phone or computer is turned on and off by itself.
-function Notifications({ push, where }) {
+function Notifications({ push, where, postpaid }) {
   const { busy, error, run } = useAction();
   const { state, amounts, quiet } = push;
   if (!state) return null;
   return (
     <div className="push">
-      <Item icon={<Phone />} title={t("Notifications on this device")} sub={PUSH_TEXT[state](where)}
+      <Item icon={<Phone />} title={t("Notifications on this device")} sub={PUSH_TEXT[state](where, postpaid)}
         right={state === "on" ? <button className="link" disabled={busy} onClick={() => run(push.turnOff)}>{t("Turn off")}</button>
           : state === "off" ? <button className="link" disabled={busy} onClick={() => run(push.turnOn)}>{busy ? (quiet ? t("Waiting…") : t("Turning on…")) : t("Turn on")}</button> : null} />
       {quiet && <p className="form-err" role="status">{rich("Your browser is waiting for your answer. If you don't see a question, click the bell in the address bar and choose <b>Allow</b>. No bell? Click the icon to the left of the web address and allow notifications there.")}</p>}
@@ -103,7 +103,7 @@ function Limit({ limit, where, onSaved }) {
   const { busy, error, setError, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")) }); await onSaved(); setValue(null); }); };
   if (value === null) {
-    return <Item icon={<Gauge />} title={t("Warning level")} sub={t("We tell you {where} when the balance gets this low", { where })}
+    return <Item icon={<Gauge />} title={t("Warning level")} sub={t("We tell you {where} when the balance gets this low, and when about 3 days and 1 day are left", { where })}
       right={<><span className="strong">{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
   }
   return (
