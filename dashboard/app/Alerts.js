@@ -47,7 +47,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onAddMeter, on
           : <Limit limit={d.limit} meter={data.meter} name={name} where={told} onSaved={onChanged} />}
         {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
         <Notifications push={push} where={where} postpaid={postpaid} />
-        <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
+        <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance or few days left")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title={t("Last report")} sub={telegram && !postpaid && (data.user.owner || tg.reports) ? t("Daily at 9 AM, or sent from here") : t("Sent from here")} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
@@ -105,7 +105,7 @@ function Limit({ limit, meter, name, where, onSaved }) {
   const { busy, error, setError, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")), meter }); await onSaved(); setValue(null); }); };
   if (value === null) {
-    return <Item icon={<Gauge />} title={t("Warning level")} sub={name ? t("We tell you {where} when the balance for {name} gets this low", { name, where }) : t("We tell you {where} when the balance gets this low", { where })}
+    return <Item icon={<Gauge />} title={t("Warning level")} sub={name ? t("We tell you {where} when the balance for {name} gets this low, and when about 3 days and 1 day are left", { name, where }) : t("We tell you {where} when the balance gets this low, and when about 3 days and 1 day are left", { where })}
       right={<><span className="strong">{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
   }
   return (

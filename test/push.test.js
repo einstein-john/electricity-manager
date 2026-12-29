@@ -223,7 +223,7 @@ run("with several meters a notification names its meter and opens it, and doesn'
   await w.tick("2027-01-04T17:05:00Z");
   const { meters } = await w.call("GET", "/app/data", { session: s });
   const got = w.net.pushes.map(p.read).sort((a, b) => a.title.localeCompare(b.title));
-  assert.deepEqual(got.map((m) => m.title), ["Meter ending 7777: Your electricity balance is low", "Mum's flat: Your electricity balance is low"]);
+  assert.deepEqual(got.map((m) => m.title), ["Meter ending 7777: About a day of electricity left", "Mum's flat: About a day of electricity left"]);
   assert.deepEqual(got.map((m) => m.meter), meters.map((m) => m.id));
   assert.equal(new Set(got.map((m) => m.tag)).size, 2);
 });
