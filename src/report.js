@@ -46,6 +46,20 @@ function usageSince(readings, from, chargeAt = []) {
   return { used: round2(used), hours: round2(hours) };
 }
 
+// What Kıb-Tek took off between readings, usage and charges alike. Rises don't cancel it out.
+export function takenOff(readings) {
+  let sum = 0;
+  for (let i = 1; i < readings.length; i++) sum += Math.max(0, readings[i - 1].b - readings[i].b);
+  return round2(sum);
+}
+
+export const deductionPush = (taken, balance) => ({
+  title: "Kıb-Tek took money off your balance",
+  body: "Tap to see how much, and what's left.",
+  detail: `${taken.toFixed(2)} TL taken off. ${balance.toFixed(2)} TL left.`,
+  tag: "deduction",
+});
+
 export function buildReport(reading, a, env, now = new Date()) {
   const tz = env.TIMEZONE || "Europe/Istanbul";
   const when = new Intl.DateTimeFormat("en-GB", {

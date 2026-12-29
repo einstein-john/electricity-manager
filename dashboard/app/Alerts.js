@@ -40,7 +40,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
           ? <Item icon={<Gauge />} title="What we tell you" sub={data.due === null ? `Power cuts, ${told}. Bills too, if Kıb-Tek shows an amount` : `New bills, payments, due dates and power cuts, ${told}`} />
           : <Limit limit={d.limit} where={told} onSaved={onChanged} />}
         {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
-        <Notifications push={push} where={where} />
+        <Notifications push={push} where={where} postpaid={postpaid} />
         <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid && (data.user.owner || tg.reports) ? "Daily at 9 AM, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
@@ -58,7 +58,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
 }
 
 const PUSH_TEXT = {
-  on: () => "On",
+  on: (where, postpaid) => (postpaid ? "On" : "On. You also hear here when Kıb-Tek takes money off, from 9 AM"),
   off: (where) => `Get alerts here too, as well as ${where}`,
   error: () => "Couldn't check. Reload the page to try again",
   blocked: () => "Blocked. On a computer, click the icon to the left of the web address and allow notifications. On a phone, allow them in its settings. Then open VoltWise again",
@@ -68,13 +68,13 @@ const PUSH_TEXT = {
 };
 
 // Per device: each phone or computer is turned on and off by itself.
-function Notifications({ push, where }) {
+function Notifications({ push, where, postpaid }) {
   const { busy, error, run } = useAction();
   const { state, amounts, quiet } = push;
   if (!state) return null;
   return (
     <div className="push">
-      <Item icon={<Phone />} title="Notifications on this device" sub={PUSH_TEXT[state](where)}
+      <Item icon={<Phone />} title="Notifications on this device" sub={PUSH_TEXT[state](where, postpaid)}
         right={state === "on" ? <button className="link" disabled={busy} onClick={() => run(push.turnOff)}>Turn off</button>
           : state === "off" ? <button className="link" disabled={busy} onClick={() => run(push.turnOn)}>{busy ? (quiet ? "Waiting…" : "Turning on…") : "Turn on"}</button> : null} />
       {quiet && <p className="form-err" role="status">Your browser is waiting for your answer. If you don't see a question, click the bell in the address bar and choose <b>Allow</b>. No bell? Click the icon to the left of the web address and allow notifications there.</p>}

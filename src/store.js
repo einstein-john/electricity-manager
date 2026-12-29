@@ -59,7 +59,7 @@ export async function getReadings(db, meterId, since = 0) {
 
 // Makes this number the person's active meter. A number they had before comes back with its history.
 export async function setMeter(db, userId, account, reading, now, type = "prepaid") {
-  const status = { lastRunAt: new Date(now).toISOString(), lastOk: true, lastError: null, warningLimit: reading.warningLimit };
+  const status = { lastRunAt: new Date(now).toISOString(), lastOk: true, lastError: null, warningLimit: reading.warningLimit, deductionsToldTo: now };
   const [, , row] = await db.batch([
     db.prepare("UPDATE meters SET active = 0 WHERE user_id = ? AND NOT (account = ? AND type = ?)").bind(userId, account, type),
     db.prepare(
