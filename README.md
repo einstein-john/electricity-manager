@@ -138,7 +138,7 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 ### Web Push Details
 - **Zero setup:** On first use, the Worker generates an ECDSA P-256 VAPID key pair and stores it in D1's `meta` table.
 - **Warning:** Deleting the `vapid` row from `meta` invalidates all existing device subscriptions.
-- **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, new bill, payment, due reminder, overdue, power cut/restore) and when Kıb-Tek takes money off a prepaid balance—never for the routine daily report. Deductions land overnight, so they're announced at the first reading from `REPORT_HOUR` (9 AM) and never after 10 PM. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
+- **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, new bill, payment, due reminder, overdue, power cut/restore) and when Kıb-Tek takes money off a prepaid balance—never for the routine daily report. Deductions land overnight, so they're announced at the first reading from `REPORT_HOUR` (9 AM) and never after 10 PM, unless they also bring a low-balance alert, which goes out at once and mentions them. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
 - **iOS / iPadOS:** Requires iOS 16.4+ and adding VoltWise to the Home Screen (step-by-step guidance is built into the Alerts tab).
 
 ### Personal Telegram Bots
