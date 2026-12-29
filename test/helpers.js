@@ -63,10 +63,10 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
   const ns = await mf.getKVNamespace("READINGS");
   for (const [k, v] of Object.entries(kv)) await ns.put(k, typeof v === "string" ? v : JSON.stringify(v));
 
-  const call = async (method, path, { body, session, ip = "1.1.1.1", token = "secret" } = {}) => {
+  const call = async (method, path, { body, session, ip = "1.1.1.1", token = "secret", headers = {} } = {}) => {
     const r = await mf.dispatchFetch(`https://w.dev${path}`, {
       method, body: body && JSON.stringify(body),
-      headers: { authorization: `Bearer ${token}`, "x-client-ip": ip, ...(session ? { "x-session": session } : {}) },
+      headers: { authorization: `Bearer ${token}`, "x-client-ip": ip, ...(session ? { "x-session": session } : {}), ...headers },
     });
     const text = await r.text();
     return { status: r.status, headers: r.headers, ...(text.startsWith("{") ? JSON.parse(text) : { text }) };
