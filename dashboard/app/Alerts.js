@@ -6,6 +6,7 @@ import { fmtWhen } from "../lib/derive.js";
 import { LANGS, lang, num, t } from "../lib/i18n.js";
 import { api } from "./api.js";
 import { useAction } from "./account.js";
+import { Placeholder, Tick, useFlash } from "./motion.js";
 import Telegram from "./Telegram.js";
 import { other, otherName, switchLang } from "./Lang.js";
 import { Item, tl } from "./parts.js";
@@ -14,6 +15,7 @@ import { rich } from "./rich.js";
 export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter, onSignOut, onReport }) {
   const [msg, setMsg] = useState(null);
   const send = useAction();
+  const [sent, flashSent] = useFlash();
   const language = useAction();
   const st = data.status || {};
   const postpaid = data.type === "postpaid";
@@ -26,6 +28,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
     if (!j.sent?.length) throw new Error(t(j.errors?.[0] || "Nothing was sent"));
     const missed = telegram && !j.sent.includes("telegram") ? ` ${t("It went by email, because Telegram didn't take it.")}` : "";
     setMsg((postpaid ? t("Sent.") : t("Sent. Balance {amount} TL.", { amount: tl(j.balance) })) + missed);
+    flashSent();
     onChanged();
   }); };
 
@@ -33,8 +36,8 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
     <>
       <div className="top"><h1>{t("Alerts")}</h1>{theme}</div>
       <div className="send-wrap">
-        <button className="send" onClick={sendNow} disabled={send.busy}>
-          <BellFill /><span>{send.busy ? t("Sending…") : t("Send report")}</span>
+        <button className={`send ${sent ? "done" : ""}`} onClick={sendNow} disabled={send.busy}>
+          {sent ? <Tick size={56} /> : <BellFill />}<span>{send.busy ? t("Sending…") : sent ? t("Sent") : t("Send report")}</span>
         </button>
       </div>
       <p className={`hint ${send.error ? "err" : ""}`} aria-live="polite">{send.error || msg || t("Tap to get a report now {where}.", { where })}</p>
@@ -99,11 +102,12 @@ function Notifications({ push, where }) {
 
 function Limit({ limit, where, onSaved }) {
   const [value, setValue] = useState(null); // null = not editing
+  const [saved, flashSaved] = useFlash();
   const { busy, error, setError, run } = useAction();
-  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")) }); await onSaved(); setValue(null); }); };
+  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")) }); await onSaved(); setValue(null); flashSaved(); }); };
   if (value === null) {
     return <Item icon={<Gauge />} title={t("Warning level")} sub={t("We tell you {where} when the balance gets this low", { where })}
-      right={<><span className="strong">{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
+      right={<><span className={`strong ${saved ? "slide" : ""}`}>{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
   }
   return (
     <form className="item-form" onSubmit={save}>
@@ -120,10 +124,11 @@ function Limit({ limit, where, onSaved }) {
 function Guests() {
   const [list, setList] = useState(null);
   const [email, setEmail] = useState("");
+  const [added, setAdded] = useState(null); // the address just added, which opens into the list
   const [asking, setAsking] = useState(null); // the address about to be removed
   const { busy, error, run } = useAction();
   useEffect(() => { run(async () => setList((await api("GET", "members")).members)); }, []);
-  const add = (e) => { e.preventDefault(); run(async () => { setList((await api("PUT", "members", { email })).members); setEmail(""); }); };
+  const add = (e) => { e.preventDefault(); run(async () => { setList((await api("PUT", "members", { email })).members); setAdded(email.toLowerCase()); setEmail(""); }); };
   const remove = (who) => run(async () => { setList((await api("DELETE", "members", { email: who })).members); setAsking(null); });
   return (
     <>
@@ -136,8 +141,9 @@ function Guests() {
         {error && <p className="form-err" role="alert">{error}</p>}
       </form>
       <div className="list">
+        {!list && busy && <Placeholder />}
         {(list || []).map((m) => (
-          <div className="item" key={m.email}>
+          <div className={`item ${m.email === added ? "added" : "arrives"}`} key={m.email}>
             <div className="grow"><div className="t wrap">{m.email}</div><div className="sub">{asking === m.email ? t("They'll be signed out and their meter stops being read.") : m.joined ? t("Has signed in") : t("Hasn't signed in yet. Tell them to open VoltWise and enter this email.")}</div></div>
             <div className="right">{asking === m.email
               ? <><button className="link danger" disabled={busy} onClick={() => remove(m.email)}>{t("Remove")}</button><button className="link" onClick={() => setAsking(null)}>{t("Keep")}</button></>

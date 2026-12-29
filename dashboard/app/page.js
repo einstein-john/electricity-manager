@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { derive } from "../lib/derive.js";
 import { lang, t } from "../lib/i18n.js";
 import Now from "./Now.js";
@@ -10,6 +10,7 @@ import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
 import { api } from "./api.js";
+import { Opening, Tick, change, useFlash, where } from "./motion.js";
 import { trackScreen } from "./analytics.js";
 import { dropSubscription, usePush } from "./push.js";
 
@@ -29,10 +30,12 @@ export default function Page() {
       const got = await api("GET", "data");
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
-      setData(got);
-      setSignedOut(false); setError(null);
+      const show = () => { setData(got); setSignedOut(false); setError(null); };
+      const from = where();
+      if (from === "app") show();
+      else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
     } catch (e) {
-      if (e.status === 401) { setSignedOut(true); setData(null); setError(null); } else setError(e.message);
+      if (e.status === 401) await change(() => { setSignedOut(true); setData(null); setError(null); }, where() === "app" ? "close" : "start"); else setError(e.message);
     }
     finally { setLoading(false); }
   }, []);
@@ -56,12 +59,12 @@ export default function Page() {
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
-  const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label={t("Refresh")}><Refresh /></button>;
+  const refresh = <RefreshBtn loading={loading} failed={Boolean(error)} onClick={load} />;
 
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
-    setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
+    await change(() => { setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now"); }, "close");
   };
 
   const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
@@ -71,7 +74,7 @@ export default function Page() {
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || changing)) {
-    return <MeterForm current={data.account} onDone={async () => { await load(); setChanging(false); go("now"); }}
+    return <MeterForm current={data.account} onDone={async () => { await load(); await change(() => { setChanging(false); go("now"); }, "open"); }}
       onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
   }
 
@@ -79,7 +82,7 @@ export default function Page() {
     <>
       <main className="app">
         {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
-        {!d && !error && <p className="updated">{t("Loading…")}</p>}
+        {!d && !error && <Opening />}
         {d && tab === "now" && !postpaid && <Now d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
@@ -97,6 +100,13 @@ export default function Page() {
 
 function NavBtn({ id, tab, setTab, label, icon }) {
   return <button className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{icon}<span>{label}</span></button>;
+}
+// Ends as a tick when the person asked for the refresh and it worked.
+function RefreshBtn({ loading, failed, onClick }) {
+  const asked = useRef(false);
+  const [done, flash] = useFlash(1500);
+  useEffect(() => { if (!loading && asked.current) { asked.current = false; if (!failed) flash(); } }, [loading]);
+  return <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={() => { asked.current = true; onClick(); }} aria-label={t("Refresh")}>{done && !loading ? <Tick size={24} /> : <Refresh />}</button>;
 }
 function ThemeBtn({ dark, onClick }) {
   return <button className="icon-btn" onClick={onClick} aria-label={t("Toggle dark mode")}>{dark ? <Sun /> : <Moon />}</button>;

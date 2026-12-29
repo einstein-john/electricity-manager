@@ -3,13 +3,14 @@
 // Now tab, in the same plain style as History: what's left, how long it lasts, and each day.
 import { period, fmtWhen, ago } from "../lib/derive.js";
 import { lang, num, t } from "../lib/i18n.js";
+import { useCount } from "./motion.js";
 import { Days, PayLink, split, tl, lasts } from "./parts.js";
 import { rich } from "./rich.js";
 
 export default function Now({ d, data, theme, refresh }) {
   const st = data.status || {};
   const bal = d.latest?.balance ?? null;
-  const [int, dec] = split(bal);
+  const [int, dec] = split(useCount(bal));
   const low = bal !== null && d.limit !== null && bal <= d.limit;
   const week = period(d, "week"); // Kıb-Tek updates once a day, so one bar per day
   const down = st.lastOk === false;

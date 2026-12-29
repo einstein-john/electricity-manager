@@ -5,6 +5,7 @@ import { useState } from "react";
 import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
 import { useAction } from "./account.js";
+import { Tick, change } from "./motion.js";
 import { rich } from "./rich.js";
 
 const kinds = () => ({
@@ -18,12 +19,13 @@ export default function Feedback({ onClose }) {
   const [details, setDetails] = useState("");
   const [sent, setSent] = useState(null); // {number, url}
   const { busy, error, run } = useAction();
-  const send = (e) => { e.preventDefault(); run(async () => setSent(await api("POST", "feedback", { kind, title, details }))); };
+  const send = (e) => { e.preventDefault(); run(async () => { const got = await api("POST", "feedback", { kind, title, details }); await change(() => setSent(got), "sent"); }); };
   const k = kinds()[kind];
 
   if (sent) {
     return (
       <main className="app gate">
+        <div className="pin-logo"><Tick /></div>
         <h1>{t("Thank you")}</h1>
         <p role="status">{kind === "bug" ? t("Your bug report was sent. It's number {n} on our list.", { n: sent.number }) : t("Your request was sent. It's number {n} on our list.", { n: sent.number })}</p>
         <button className="primary" onClick={onClose}>{t("Done")}</button>
