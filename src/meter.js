@@ -2,6 +2,7 @@
 import { fetchAccount } from "./kibtek.js";
 import { analyse, buildReport, KEEP_HOURS } from "./report.js";
 import { notify } from "./notify.js";
+import { botFor } from "./telegram.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
 import { activeMeter, addReading, claimDue, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
 
@@ -22,10 +23,11 @@ async function readMeter(env, user, meter, now) {
   const db = env.DB;
   const st = meter.status;
   const iso = new Date(now).toISOString();
-  // Only the owner gets routine reports and "can't read the meter" messages. Everyone else hears
-  // from us when the balance is low, which also saves the daily email allowance for sign-ins.
+  // Only the owner gets "can't read the meter" messages. Routine reports go to the owner, and to
+  // people who asked for them on their own Telegram bot; never by email, which would use up the
+  // daily allowance that sign-ins need.
   const postpaid = meter.type === "postpaid"; // only hears from us when something happens
-  const reportDue = !postpaid && Boolean(user.is_owner) && isReportHour(env, new Date(now)) && now - (Date.parse(st.lastReportAt || 0) || 0) > 50 * 60e3;
+  const reportDue = !postpaid && isReportHour(env, new Date(now)) && now - (Date.parse(st.lastReportAt || 0) || 0) > 50 * 60e3 && (Boolean(user.is_owner) || (await wantsReports(env, user)));
 
   let reading;
   try {
@@ -52,7 +54,7 @@ async function readMeter(env, user, meter, now) {
   const low = reading.balance <= limitFor(meter, reading);
   const alertDue = low && !st.lastLow;
   let sent = [], errors = [];
-  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, meter, reading, now), { push: alertDue }));
+  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, meter, reading, now), { push: alertDue, fallback: alertDue }));
   if (errors.length) console.error(errors.join("\n"));
   await saveStatus(db, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null, warningLimit: reading.warningLimit,
@@ -74,7 +76,7 @@ async function tellPostpaid(env, user, meter, reading, now) {
   const seen = st.alerted || [];
   const fresh = postpaidAlerts(a, now).filter((x) => !seen.includes(x.key));
   const r = buildPostpaidReport(reading, a, fresh, env, new Date(now));
-  const { sent, errors } = fresh.length ? await notify(env, user, r, { push: true }) : { sent: [], errors: [] };
+  const { sent, errors } = fresh.length ? await notify(env, user, r, { push: true, fallback: true }) : { sent: [], errors: [] };
   if (errors.length) console.error(errors.join("\n"));
   // Sent alerts stay marked while their reading is kept, even if Kıb-Tek hides the amount for a
   // while. Ones that couldn't be sent stay unmarked, so the next reading tries again.
@@ -110,12 +112,17 @@ async function report(env, meter, reading, now) {
 export async function sendReport(env, user, meter, now = Date.now()) {
   const reading = await fetchAccount(meter.account, { type: meter.type });
   const r = await report(env, meter, reading, now);
-  const { sent, errors } = await notify(env, user, r);
+  const { sent, errors } = await notify(env, user, r, { fallback: true });
   if (sent.length) {
     const at = new Date(now).toISOString();
     await saveStatus(env.DB, meter.id, { ...meter.status, lastSent: { at, channels: sent, low: r.low, manual: true }, ...(r.low && meter.type !== "postpaid" ? { lastLowAlertAt: at } : {}) });
   }
   return { reading, sent, errors };
+}
+
+async function wantsReports(env, user) {
+  const bot = await botFor(env, user);
+  return Boolean(bot?.chat_id && bot.reports);
 }
 
 // True on local hours 00, 06, 12, 18 (for the default of 6) in TIMEZONE.

@@ -85,8 +85,8 @@ async function sendTo(env, device, keys, { title, body, detail, tag }) {
 }
 
 // Sends to all of one person's devices. `sent` is how many push services accepted it.
-export async function sendPush(env, user, message) {
-  const { results } = await env.DB.prepare("SELECT * FROM push_devices WHERE user_id = ? ORDER BY seen_at DESC LIMIT ?").bind(user.id, MAX_DEVICES).all();
+export async function sendPush(env, user, message, limit = MAX_DEVICES) {
+  const { results } = await env.DB.prepare("SELECT * FROM push_devices WHERE user_id = ? ORDER BY seen_at DESC LIMIT ?").bind(user.id, limit).all();
   if (!results.length) return { sent: 0, errors: [] };
   const keys = await vapid(env.DB);
   const done = await Promise.allSettled(results.map((d) => sendTo(env, d, keys, message)));

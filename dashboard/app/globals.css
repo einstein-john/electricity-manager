@@ -188,3 +188,12 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .steps { margin: 16px 0 0 46px; padding-left: 22px; font-size: 17px; line-height: 1.45; color: var(--soft); }
 .steps li + li { margin-top: 8px; }
 .steps b { color: var(--fg); font-weight: 600; }
+
+/* Setting up a Telegram bot */
+.tg { margin: 18px 0 0 46px; }
+.tg .steps { margin-left: 0; }
+.tg .steps a { display: inline-block; color: var(--fg); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.tg label { display: block; font-size: 16px; font-weight: 500; margin: 22px 0 8px; }
+.tg .link { margin-top: 8px; }
+.tg > .primary { margin-top: 0; padding: 0 16px; overflow-wrap: anywhere; }
+.tg-code { color: var(--fg); font-family: ui-monospace, monospace; user-select: all; }

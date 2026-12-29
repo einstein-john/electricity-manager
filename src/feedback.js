@@ -1,6 +1,6 @@
 // Turns a bug report or feature request from the app into a GitHub issue. Issues may be public, so
 // nothing about the sender goes along, and their text can't ping people, link or format anything.
-import { sendTelegram } from "./notify.js";
+import { ownerBot, sendTelegram } from "./telegram.js";
 import { json } from "./util.js";
 
 const PER_PERSON = 5, ALL_TOGETHER = 30; // a day
@@ -42,7 +42,7 @@ export async function sendFeedback(env, user, body) {
   }
   await db.prepare("UPDATE feedback SET issue = ? WHERE id = ?").bind(issue.number, id).run();
   // GitHub doesn't notify the owner about issues made with their own token, so Telegram does.
-  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+  if (ownerBot(env)) {
     await sendTelegram(env, `${kind.name} #${issue.number}: ${hide(title)}\n${issue.html_url}`).catch((e) => console.error(e.message));
   }
   return json({ number: issue.number, url: issue.html_url });
