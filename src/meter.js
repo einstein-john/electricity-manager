@@ -1,12 +1,12 @@
 // Reads one meter, stores the reading and sends whatever is due.
 import { fetchAccount } from "./kibtek.js";
 import { translator } from "./i18n.js";
-import { analyse, buildReport, deductionPush, KEEP_HOURS, takenOff } from "./report.js";
+import { analyse, buildReport, daysLeftText, deductionPush, KEEP_HOURS, takenOff, usualDay, warningLevel } from "./report.js";
 import { notify } from "./notify.js";
 import { sendPush } from "./push.js";
 import { botFor } from "./telegram.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
-import { activeMeter, addReading, claimDue, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
+import { activeMeter, addReading, claimDue, getChanges, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
 
 // Cloudflare's free plan allows 50 outside requests per run. A meter needs 2, up to 6 with
 // retries, plus one message (two for the owner) and up to 5 devices to notify (MAX_DEVICES), so
@@ -55,14 +55,23 @@ async function readMeter(env, user, meter, now) {
     return;
   }
   const low = reading.balance <= limitFor(meter, reading);
-  const alertDue = low && !st.lastLow;
+  const lowDue = low && !st.lastLow;
+  // Warned at about three days left and again at one, whatever the TL level is. These wait for the
+  // daytime, unless a low-balance alert goes out anyway and can carry them.
+  const recent = await week(env, meter, now);
+  const usual = usualDay(recent, zone(env), chargeTimes(meter));
+  const daysLeft = reading.balance <= 0 ? 0 : usual ? reading.balance / usual : null;
+  const before = st.daysWarned || 0, level = warningLevel(daysLeft, before);
+  const worse = level > 0 && (!before || level < before);
+  const daysDue = worse && (lowDue || isDaytime(env, now));
+  const alertDue = lowDue || daysDue;
   // What was taken off since the last time we said so. Meters from before this existed start a day back.
   const toldTo = st.deductionsToldTo ?? now - 24 * 3600e3;
-  const taken = takenOff(await getReadings(db, meter.id, toldTo));
+  const taken = takenOff(recent.filter((r) => r.t >= toldTo));
   let sent = [], errors = [];
   if (reportDue || alertDue) {
-    const r = await report(env, user, meter, reading, now);
     const t = translator(user.lang);
+    const r = await report(env, user, meter, reading, now, { usual, warn: daysDue ? daysLeftText(reading.balance, daysLeft, now, zone(env), t) : null });
     if (alertDue && taken) {
       r.push.body = `${t("Kıb-Tek took money off your balance.")} ${r.push.body}`;
       r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
@@ -79,7 +88,9 @@ async function readMeter(env, user, meter, now) {
     lastLow: low && (Boolean(st.lastLow) || sent.length > 0),
     ...(sent.length ? { lastSent: { at: iso, channels: sent, low, manual: false } } : {}),
     ...(sent.length && reportDue ? { lastReportAt: iso } : {}),
-    ...(sent.length && low ? { lastLowAlertAt: iso } : {}),
+    ...(sent.length && (low || daysDue) ? { lastLowAlertAt: iso } : {}),
+    // Likewise: a warning nobody got is still due.
+    daysWarned: worse && !(daysDue && sent.length) ? before : level,
     deductionsToldTo: told ? now : toldTo,
   });
   await scheduleNext(db, meter.id, nextRead(env, meter, now));
@@ -126,15 +137,22 @@ export async function skipOldAlerts(db, user, now) {
 
 export const limitFor = (meter, reading) => meter.low_limit ?? reading.warningLimit;
 
-async function report(env, user, meter, reading, now) {
+const zone = (env) => env.TIMEZONE || "Europe/Athens";
+const chargeTimes = (meter) => meter.corrections.chargeAt.map((t) => Date.parse(t));
+// Nine days of readings: the week, plus the update before it.
+const week = (env, meter, now) => getReadings(env.DB, meter.id, now - 9 * 24 * 3600e3);
+
+async function report(env, user, meter, reading, now, { usual, warn = null } = {}) {
   const t = translator(user.lang);
   if (meter.type === "postpaid") {
     const latest = { t: now, due: reading.due, active: reading.active };
     return buildPostpaidReport(reading, analysePostpaid([...(await getPostpaid(env.DB, meter.id)), latest], now), [], env, new Date(now), t);
   }
   const history = await getReadings(env.DB, meter.id, now - KEEP_HOURS * 3600e3);
-  const a = analyse(history.filter((r) => r.t !== now), reading, now, meter.corrections.chargeAt.map((t) => Date.parse(t)));
-  return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now), t);
+  const a = analyse(history.filter((r) => r.t !== now), reading, now, chargeTimes(meter));
+  if (usual === undefined) usual = usualDay(await week(env, meter, now), zone(env), chargeTimes(meter));
+  if (usual) a.hoursLeft = Math.max(0, reading.balance / usual) * 24; // the same estimate as the app and the warnings
+  return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now), t, warn);
 }
 
 // "Send report" in the app: reads the meter now and sends it, without adding to the history.
@@ -187,7 +205,8 @@ export function nextRead(env, meter, now) {
 // What the app's screens need for one meter.
 export async function history(env, user, meter, hours = KEEP_HOURS) {
   if (meter.type === "postpaid") return postpaidHistory(env, meter);
-  const readings = (await getReadings(env.DB, meter.id, Date.now() - hours * 3600e3)).map((r) => ({ time: new Date(r.t).toISOString(), balance: r.b }));
+  const from = Date.now() - hours * 3600e3;
+  const readings = (await getReadings(env.DB, meter.id, from)).map((r) => ({ time: new Date(r.t).toISOString(), balance: r.b }));
   return {
     account: meter.account,
     type: meter.type,
@@ -195,6 +214,8 @@ export async function history(env, user, meter, hours = KEEP_HOURS) {
     status: meter.status,
     latest: readings[readings.length - 1] || null,
     readings,
+    // Balance changes from before those, as [time, balance] to keep it small. For the monthly view.
+    ...(hours === KEEP_HOURS ? { older: await getChanges(env.DB, meter.id, from) } : {}),
     corrections: meter.corrections,
   };
 }

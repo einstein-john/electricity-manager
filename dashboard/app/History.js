@@ -5,15 +5,18 @@
 import { useMemo, useState } from "react";
 import { period, fmtWhen } from "../lib/derive.js";
 import { t } from "../lib/i18n.js";
-import { Days, More, Row, split, tl, r2, days, lasts } from "./parts.js";
+import { Days, Months, More, Row, split, tl, r2, days, lasts } from "./parts.js";
 import { rich } from "./rich.js";
 
 
-export default function History({ d, theme }) {
+export default function History({ d, months, theme }) {
   const [range, setRange] = useState("week");
   const p = useMemo(() => period(d, range), [d, range]);
   const known = p.bars.filter((b) => b.value !== null);
   const knownDays = known.reduce((n, b) => n + b.covers, 0);
+  // Months only once there are two to compare.
+  const views = months.length > 1 ? ["week", "month", "year"] : ["week", "month"];
+  const year = range === "year" && months.length > 1;
   const [int, dec] = split(p.avg);
   const bal = d.latest?.balance ?? null;
   const since = Date.now() - (range === "week" ? 7 : 30) * 24 * 3600e3;
@@ -26,12 +29,13 @@ export default function History({ d, theme }) {
     <>
       <div className="top"><h1>{t("History")}</h1>{theme}</div>
       <div className="seg">
-        {["week", "month"].map((r) => (
-          <button key={r} className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)}>{r === "week" ? t("Week") : t("Month")}</button>
+        {views.map((r) => (
+          <button key={r} className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)}>{r === "week" ? t("Week") : r === "month" ? t("Month") : t("Year")}</button>
         ))}
       </div>
 
-      <section className="balance hx-hero">
+      {year && <><h2>{t("Each month")}</h2><Months list={months} /></>}
+      {!year && <><section className="balance hx-hero">
         {known.length > 0 ? (
           <>
             <div className="label">{t("You use about")}</div>
@@ -78,7 +82,7 @@ export default function History({ d, theme }) {
             <dt>{t("Why lira")}</dt><dd>{t("Kıb-Tek only shares the balance in TL, not the units of electricity.")}</dd>
           </dl>
         </More>
-      </div>
+      </div></>}
     </>
   );
 }

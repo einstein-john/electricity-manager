@@ -49,14 +49,14 @@ Warning limit: 400.00 TL
 
 ### Meter Tracking (Prepaid & Postpaid)
 - **Automatic meter detection** — Searches both Kıb-Tek prepaid and postpaid sections when a number is added, so users don't need to specify how they pay.
-- **Prepaid balance & burn-rate insights** — Tracks hourly readings (retained for 35 days), calculates daily TL spend and top-ups, estimates remaining days at current usage, and links straight to Kıb-Tek's payment page with the meter number pre-filled.
+- **Prepaid balance & burn-rate insights** — Tracks every reading for 35 days and every balance change for about two years (for month-by-month averages), calculates daily TL spend and top-ups, estimates remaining days at current usage, and links straight to Kıb-Tek's payment page with the meter number pre-filled.
 - **Postpaid bill inference** — Detects new bills (amount increases), payments (amount decreases, applied oldest-bill first), 30-day payment windows, 5-day due reminders, overdue totals against Kıb-Tek's 675 TL cut-off rule, and meter cut/restore events.
 
 ### Installable PWA Dashboard (`dashboard/`)
 - **Three focused views:**
   - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
-  - **History** — Daily averages, weekly/monthly bar charts, top-ups, and expandable spending/payment breakdown.
-  - **Alerts** — On-demand report trigger, custom low-balance threshold, per-device push notification controls, meter switching, in-app feedback form, and owner invite management.
+  - **History** — Daily averages, weekly, monthly and yearly bar charts, top-ups, and expandable spending/payment breakdown.
+  - **Alerts** — On-demand report trigger, custom low-balance threshold with days-left warnings, per-device push notification controls, meter switching, in-app feedback form, and owner invite management.
 - **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Alerts. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
 - **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
 
@@ -138,7 +138,7 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 ### Web Push Details
 - **Zero setup:** On first use, the Worker generates an ECDSA P-256 VAPID key pair and stores it in D1's `meta` table.
 - **Warning:** Deleting the `vapid` row from `meta` invalidates all existing device subscriptions.
-- **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, new bill, payment, due reminder, overdue, power cut/restore) and when Kıb-Tek takes money off a prepaid balance—never for the routine daily report. Deductions land overnight, so they're announced at the first reading from `REPORT_HOUR` (9 AM) and never after 10 PM, unless they also bring a low-balance alert, which goes out at once and mentions them. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
+- **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, about 3 days left, about 1 day left, new bill, payment, due reminder, overdue, power cut/restore) and when Kıb-Tek takes money off a prepaid balance—never for the routine daily report. Deductions land overnight, so they're announced at the first reading from `REPORT_HOUR` (9 AM) and never after 10 PM, unless they also bring a low-balance alert, which goes out at once and mentions them. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
 - **iOS / iPadOS:** Requires iOS 16.4+ and adding VoltWise to the Home Screen (step-by-step guidance is built into the Alerts tab).
 
 ### Personal Telegram Bots
