@@ -1,5 +1,6 @@
 // Reads one meter, stores the reading and sends whatever is due.
 import { fetchAccount } from "./kibtek.js";
+import { translator } from "./i18n.js";
 import { analyse, buildReport, KEEP_HOURS } from "./report.js";
 import { notify } from "./notify.js";
 import { botFor } from "./telegram.js";
@@ -34,8 +35,9 @@ async function readMeter(env, user, meter, now) {
     reading = await fetchAccount(meter.account, { type: meter.type });
   } catch (e) {
     const tell = user.is_owner && (reportDue || st.lastOk !== false);
-    const report = { text: `❌ Electricity monitor could not read your account:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
-    const { sent } = tell ? await notify(env, user, report) : { sent: [] };
+    const t = translator(user.lang);
+    const problem = { text: `❌ ${t("Electricity monitor could not read your account:")}\n${e.message}`, subject: `❌ ${t("Electricity monitor error")}`, low: true };
+    const { sent } = tell ? await notify(env, user, problem) : { sent: [] };
     await saveStatus(db, meter.id, {
       ...st, lastRunAt: iso, lastOk: false, lastError: e.message,
       ...(sent.length ? { lastSent: { at: iso, channels: sent, low: Boolean(st.lastLow), manual: false } } : {}),
@@ -54,7 +56,7 @@ async function readMeter(env, user, meter, now) {
   const low = reading.balance <= limitFor(meter, reading);
   const alertDue = low && !st.lastLow;
   let sent = [], errors = [];
-  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, meter, reading, now), { push: alertDue, fallback: alertDue }));
+  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, user, meter, reading, now), { push: alertDue, fallback: alertDue }));
   if (errors.length) console.error(errors.join("\n"));
   await saveStatus(db, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null, warningLimit: reading.warningLimit,
@@ -75,7 +77,7 @@ async function tellPostpaid(env, user, meter, reading, now) {
   const a = analysePostpaid(readings, now);
   const seen = st.alerted || [];
   const fresh = postpaidAlerts(a, now).filter((x) => !seen.includes(x.key));
-  const r = buildPostpaidReport(reading, a, fresh, env, new Date(now));
+  const r = buildPostpaidReport(reading, a, fresh, env, new Date(now), translator(user.lang));
   const { sent, errors } = fresh.length ? await notify(env, user, r, { push: true, fallback: true }) : { sent: [], errors: [] };
   if (errors.length) console.error(errors.join("\n"));
   // Sent alerts stay marked while their reading is kept, even if Kıb-Tek hides the amount for a
@@ -98,20 +100,21 @@ export async function skipOldAlerts(db, user, now) {
 
 export const limitFor = (meter, reading) => meter.low_limit ?? reading.warningLimit;
 
-async function report(env, meter, reading, now) {
+async function report(env, user, meter, reading, now) {
+  const t = translator(user.lang);
   if (meter.type === "postpaid") {
     const latest = { t: now, due: reading.due, active: reading.active };
-    return buildPostpaidReport(reading, analysePostpaid([...(await getPostpaid(env.DB, meter.id)), latest], now), [], env, new Date(now));
+    return buildPostpaidReport(reading, analysePostpaid([...(await getPostpaid(env.DB, meter.id)), latest], now), [], env, new Date(now), t);
   }
   const history = await getReadings(env.DB, meter.id, now - KEEP_HOURS * 3600e3);
   const a = analyse(history.filter((r) => r.t !== now), reading, now, meter.corrections.chargeAt.map((t) => Date.parse(t)));
-  return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now));
+  return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now), t);
 }
 
 // "Send report" in the app: reads the meter now and sends it, without adding to the history.
 export async function sendReport(env, user, meter, now = Date.now()) {
   const reading = await fetchAccount(meter.account, { type: meter.type });
-  const r = await report(env, meter, reading, now);
+  const r = await report(env, user, meter, reading, now);
   const { sent, errors } = await notify(env, user, r, { fallback: true });
   if (sent.length) {
     const at = new Date(now).toISOString();

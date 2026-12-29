@@ -33,6 +33,9 @@ export async function open(secret, sealed, owner) {
 }
 
 export const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+// An error with values in it, as fail(429, "Try again in {n} min.", { n }). The text and values are also
+// sent apart, for the dashboard to translate.
+export const fail = (status, key, vars) => json({ error: key.replace(/\{(\w+)\}/g, (_, k) => vars[k]), key, vars }, status);
 export const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 export const lowerEmail = (e) => String(e ?? "").trim().toLowerCase();
 export const validEmail = (e) => e.length <= 254 && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(e);
