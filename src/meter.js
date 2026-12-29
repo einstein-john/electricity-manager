@@ -1,8 +1,9 @@
 // Reads one meter, stores the reading and sends whatever is due.
 import { fetchAccount } from "./kibtek.js";
 import { translator } from "./i18n.js";
-import { analyse, buildReport, KEEP_HOURS } from "./report.js";
+import { analyse, buildReport, deductionPush, KEEP_HOURS, takenOff } from "./report.js";
 import { notify } from "./notify.js";
+import { sendPush } from "./push.js";
 import { botFor } from "./telegram.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
 import { activeMeter, addReading, claimDue, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
@@ -55,9 +56,23 @@ async function readMeter(env, user, meter, now) {
   }
   const low = reading.balance <= limitFor(meter, reading);
   const alertDue = low && !st.lastLow;
+  // What was taken off since the last time we said so. Meters from before this existed start a day back.
+  const toldTo = st.deductionsToldTo ?? now - 24 * 3600e3;
+  const taken = takenOff(await getReadings(db, meter.id, toldTo));
   let sent = [], errors = [];
-  if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await report(env, user, meter, reading, now), { push: alertDue, fallback: alertDue }));
+  if (reportDue || alertDue) {
+    const r = await report(env, user, meter, reading, now);
+    const t = translator(user.lang);
+    if (alertDue && taken) {
+      r.push.body = `${t("Kıb-Tek took money off your balance.")} ${r.push.body}`;
+      r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
+    }
+    ({ sent, errors } = await notify(env, user, r, { push: alertDue, fallback: alertDue }));
+  }
   if (errors.length) console.error(errors.join("\n"));
+  // A low-balance notification already covers it, and a second one wouldn't fit in the requests BATCH counts on.
+  let told = sent.includes("push");
+  if (!alertDue && isDaytime(env, now)) told = !taken || (await tellDeduction(env, user, taken, reading.balance));
   await saveStatus(db, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null, warningLimit: reading.warningLimit,
     // An alert that couldn't be sent stays unmarked, so the next reading tries again.
@@ -65,8 +80,19 @@ async function readMeter(env, user, meter, now) {
     ...(sent.length ? { lastSent: { at: iso, channels: sent, low, manual: false } } : {}),
     ...(sent.length && reportDue ? { lastReportAt: iso } : {}),
     ...(sent.length && low ? { lastLowAlertAt: iso } : {}),
+    deductionsToldTo: told ? now : toldTo,
   });
   await scheduleNext(db, meter.id, nextRead(env, meter, now));
+}
+
+// Only to the person's devices: Telegram and email would get one every day. False if every
+// device failed, so the next reading tries again; with no devices there's nothing to retry.
+async function tellDeduction(env, user, taken, balance) {
+  try {
+    const { sent, errors } = await sendPush(env, user, deductionPush(taken, balance, translator(user.lang)));
+    if (errors.length) console.error(errors.join("\n"));
+    return sent > 0 || !errors.length;
+  } catch (e) { console.error(e.message); return false; }
 }
 
 // Sends each new bill, payment, reminder or meter change once.
@@ -139,6 +165,12 @@ export function reportIsDue(env, now, lastReportAt) {
   if (h < at || h >= at + 6) return false;
   const last = Date.parse(lastReportAt || 0) || 0;
   return !(localDay(env, last) === localDay(env, now) && localHour(env, last) >= at);
+}
+
+// Kıb-Tek takes money off at night, so people hear about it from REPORT_HOUR on, and never after 10 PM.
+function isDaytime(env, now) {
+  const h = localHour(env, now);
+  return h >= Number(env.REPORT_HOUR ?? 9) && h < 22;
 }
 
 // Prepaid balances change once a night, so they're read every READ_EVERY_HOURS hours (3 by
