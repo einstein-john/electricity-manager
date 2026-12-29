@@ -1,6 +1,7 @@
 // Notifications on people's own devices, with standard web push (no app store, no extra service).
 // The browser gives each device an address at Google, Apple, Mozilla or Microsoft; we encrypt a
 // message for that device (RFC 8291) and sign the request with our own key pair (VAPID, RFC 8292).
+import { translator } from "./i18n.js";
 import { json, parse } from "./util.js";
 
 export const MAX_DEVICES = 5; // per person; BATCH in meter.js counts on it
@@ -117,8 +118,9 @@ export async function pushDevice(env, user, session, method, body) {
 
   const device = { endpoint, p256dh: String(body.p256dh ?? ""), auth: String(body.auth ?? ""), amounts: body.amounts === true ? 1 : 0 };
   if (!(await validDevice(device))) return json({ error: "This browser's notifications aren't supported" }, 400);
+  const t = translator(user.lang);
   try {
-    await sendTo(env, device, await vapid(db), { title: "Notifications are on", body: "VoltWise will tell you here when something needs your attention.", tag: "voltwise" });
+    await sendTo(env, device, await vapid(db), { title: t("Notifications are on"), body: t("VoltWise will tell you here when something needs your attention."), tag: "voltwise" });
   } catch (e) {
     console.error(e.message);
     return json({ error: "The first notification couldn't be sent, so they're still off. Try again in a few minutes." }, 502);

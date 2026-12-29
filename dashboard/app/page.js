@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { derive } from "../lib/derive.js";
+import { lang, t } from "../lib/i18n.js";
 import Now from "./Now.js";
 import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
@@ -34,6 +35,8 @@ export default function Page() {
       const got = await api("GET", id ? `data?meter=${encodeURIComponent(id)}` : "data");
       if (run !== latest.current) return;
       chosenMeter.set(got.meter);
+      // The account has another language saved (chosen on another device). The answer above also set it here.
+      if (got.user.lang && got.user.lang !== lang()) return location.reload();
       setData(got);
       setSignedOut(false); setError(null);
     } catch (e) {
@@ -64,7 +67,7 @@ export default function Page() {
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
-  const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label="Refresh"><Refresh /></button>;
+  const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label={t("Refresh")}><Refresh /></button>;
 
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
@@ -87,8 +90,8 @@ export default function Page() {
   return (
     <>
       <main className="app">
-        {error && <div className="err-box">Couldn't load data: {error}</div>}
-        {!d && !error && <p className="updated">Loading…</p>}
+        {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
+        {!d && !error && <p className="updated">{t("Loading…")}</p>}
         {d && <MeterPicker data={data} loading={loading} onPick={load} />}
         {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
@@ -97,9 +100,9 @@ export default function Page() {
         {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
-        <NavBtn id="now" tab={tab} setTab={go} label="Now" icon={<Bolt />} />
-        <NavBtn id="history" tab={tab} setTab={go} label="History" icon={<Bars />} />
-        <NavBtn id="alerts" tab={tab} setTab={go} label="Alerts" icon={<Bell />} />
+        <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />
+        <NavBtn id="history" tab={tab} setTab={go} label={t("History")} icon={<Bars />} />
+        <NavBtn id="alerts" tab={tab} setTab={go} label={t("Alerts")} icon={<Bell />} />
       </div></nav>
     </>
   );
@@ -109,7 +112,7 @@ function NavBtn({ id, tab, setTab, label, icon }) {
   return <button className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{icon}<span>{label}</span></button>;
 }
 function ThemeBtn({ dark, onClick }) {
-  return <button className="icon-btn" onClick={onClick} aria-label="Toggle dark mode">{dark ? <Sun /> : <Moon />}</button>;
+  return <button className="icon-btn" onClick={onClick} aria-label={t("Toggle dark mode")}>{dark ? <Sun /> : <Moon />}</button>;
 }
 
 // Icons (inline SVG, no icon library)

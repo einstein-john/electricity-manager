@@ -1,3 +1,4 @@
+import { translator } from "./i18n.js";
 import { round2 } from "./kibtek.js";
 
 export const KEEP_HOURS = 24 * 35; // ~a month of hourly readings plus margin (for the dashboard)
@@ -53,64 +54,65 @@ export function takenOff(readings) {
   return round2(sum);
 }
 
-export const deductionPush = (taken, balance) => ({
-  title: "Kıb-Tek took money off your balance",
-  body: "Tap to see how much, and what's left.",
-  detail: `${taken.toFixed(2)} TL taken off. ${balance.toFixed(2)} TL left.`,
+export const deductionPush = (taken, balance, t = translator()) => ({
+  title: t("Kıb-Tek took money off your balance"),
+  body: t("Tap to see how much, and what's left."),
+  detail: t("{taken} taken off. {left} left.", { taken: t.tl(taken), left: t.tl(balance) }),
   tag: "deduction",
 });
 
 // For someone with several meters: says which one it's about. The push tag gets the meter's id, so one
 // meter's notification doesn't replace another's, and `meter` is what a tap on it opens.
-export function forMeter(r, meter) {
-  const name = meterName(meter);
+export function forMeter(r, meter, t = translator()) {
+  const name = meter.name || t("Meter ending {digits}", { digits: meter.account.slice(-4) });
   return {
     ...r, text: `${name}\n${r.text}`, subject: `${name}: ${r.subject}`,
     ...(r.push ? { push: { ...r.push, title: `${name}: ${r.push.title}`, tag: `${r.push.tag}:${meter.id}`, meter: meter.id } } : {}),
   };
 }
-const meterName = (m) => m.name || `Meter ending ${m.account.slice(-4)}`;
 
-export function buildReport(reading, a, env, now = new Date()) {
+export function buildReport(reading, a, env, now = new Date(), t = translator()) {
   const tz = env.TIMEZONE || "Europe/Istanbul";
-  const when = new Intl.DateTimeFormat("en-GB", {
+  const when = new Intl.DateTimeFormat(t.locale, {
     timeZone: tz, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
   }).format(now);
-  const tl = (n) => `${n.toFixed(2)} TL`;
+  const { tl } = t;
   const threshold = env.LOW_BALANCE_TL ? parseFloat(env.LOW_BALANCE_TL) : reading.warningLimit;
   const low = reading.balance <= threshold;
+  const usedIn = (u) => t("Used in the last {time}: {amount}", { time: fmtHours(u.hours, t), amount: tl(u.used) });
 
   const lines = [];
-  lines.push(`${low ? "⚠️" : "⚡"} Electricity report, ${when}`);
-  lines.push(`Account ${reading.accountNumber} (${reading.active ? "active" : "NOT ACTIVE"})`);
+  lines.push(`${low ? "⚠️" : "⚡"} ${t("Electricity report, {when}", { when })}`);
+  lines.push(reading.active ? t("Account {account} (active)", { account: reading.accountNumber }) : t("Account {account} (NOT ACTIVE)", { account: reading.accountNumber }));
   lines.push("");
-  lines.push(`Balance: ${tl(reading.balance)}`);
-  if (a.topUp) lines.push(`Top-up detected: +${tl(a.topUp)}`);
-  if (a.lastHourUsed !== null) lines.push(`Used in the last hour: ${tl(a.lastHourUsed)}`);
-  if (a.used6h && a.used6h.hours >= 2) lines.push(`Used in the last ${fmtHours(a.used6h.hours)}: ${tl(a.used6h.used)}`);
-  if (a.used24h.hours >= 1) lines.push(`Used in the last ${fmtHours(a.used24h.hours)}: ${tl(a.used24h.used)}`);
-  if (a.used7d.hours >= 30) lines.push(`Used in the last ${fmtHours(a.used7d.hours)}: ${tl(a.used7d.used)}`);
-  if (a.hoursLeft !== null) lines.push(`At this rate it lasts about ${fmtHours(a.hoursLeft)}`);
-  if (a.lastHourUsed === null && !a.topUp) lines.push("First reading saved; usage shows from the next report.");
+  lines.push(t("Balance: {amount}", { amount: tl(reading.balance) }));
+  if (a.topUp) lines.push(t("Top-up detected: +{amount}", { amount: tl(a.topUp) }));
+  if (a.lastHourUsed !== null) lines.push(t("Used in the last hour: {amount}", { amount: tl(a.lastHourUsed) }));
+  if (a.used6h && a.used6h.hours >= 2) lines.push(usedIn(a.used6h));
+  if (a.used24h.hours >= 1) lines.push(usedIn(a.used24h));
+  if (a.used7d.hours >= 30) lines.push(usedIn(a.used7d));
+  if (a.hoursLeft !== null) lines.push(t("At this rate it lasts about {time}", { time: fmtHours(a.hoursLeft, t) }));
+  if (a.lastHourUsed === null && !a.topUp) lines.push(t("First reading saved; usage shows from the next report."));
   lines.push("");
   lines.push(low
-    ? `Balance is at or below your warning limit of ${tl(threshold)}. Time to top up.`
-    : `Warning limit: ${tl(threshold)}`);
+    ? t("Balance is at or below your warning limit of {amount}. Time to top up.", { amount: tl(threshold) })
+    : t("Warning limit: {amount}", { amount: tl(threshold) }));
 
   // For a lock screen: `body` has no amounts, `detail` is for people who chose to see them.
   const push = {
-    title: "Your electricity balance is low",
-    body: "Time to top up. Tap to see your balance.",
-    detail: `${tl(reading.balance)} left. Your warning level is ${tl(threshold)}.`,
+    title: t("Your electricity balance is low"),
+    body: t("Time to top up. Tap to see your balance."),
+    detail: t("{amount} left. Your warning level is {limit}.", { amount: tl(reading.balance), limit: tl(threshold) }),
     tag: "low",
   };
 
-  return { text: lines.join("\n"), low, push, subject: `${low ? "⚠️ Low balance: " : "⚡ "}${tl(reading.balance)} on electricity` };
+  const amount = tl(reading.balance);
+  return { text: lines.join("\n"), low, push, subject: low ? `⚠️ ${t("Low balance: {amount} on electricity", { amount })}` : `⚡ ${t("{amount} on electricity", { amount })}` };
 }
 
-function fmtHours(h) {
-  if (h < 48) return `${Math.round(h)} h`;
-  const d = Math.floor(h / 24);
-  const r = Math.round(h - d * 24);
-  return r ? `${d} days ${r} h` : `${d} days`;
+function fmtHours(hours, t) {
+  if (hours < 48) return t("{h} h", { h: Math.round(hours) });
+  const d = Math.floor(hours / 24);
+  const h = Math.round(hours - d * 24);
+  return h ? t("{d} days {h} h", { d, h }) : t("{d} days", { d });
 }

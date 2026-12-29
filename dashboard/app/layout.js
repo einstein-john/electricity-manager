@@ -1,5 +1,7 @@
 import { Inter } from "next/font/google";
 import { COLORS } from "../lib/manifest.js";
+import { requestLang } from "../lib/request-lang.js";
+import Lang from "./Lang.js";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
@@ -35,13 +37,14 @@ var saved = null;
 try { saved = localStorage.theme; } catch (e) {}
 setTheme(saved === "dark");`;
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const lang = await requestLang();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={inter.className}>{children}</body>
+      <body className={inter.className}><Lang value={lang}>{children}</Lang></body>
     </html>
   );
 }

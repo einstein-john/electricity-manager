@@ -16,6 +16,8 @@ export async function followedMeters(db, userId) {
   return results.map(hydrate);
 }
 export const owner = (db) => db.prepare("SELECT * FROM users WHERE is_owner = 1").first();
+// Only a preference: a problem saving it must never stop someone from using the app.
+export const saveLang = (db, userId, lang) => db.prepare("UPDATE users SET lang = ? WHERE id = ?").bind(lang, userId).run().catch((e) => console.error(e.message));
 export const nextHour = (now) => (Math.floor(now / HOUR) + 1) * HOUR;
 
 // Takes up to `limit` meters whose reading is due: the owner's first, then the longest-waiting. Only one

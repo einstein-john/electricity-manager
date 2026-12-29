@@ -1,6 +1,7 @@
 // Calls the Worker's /app API from this app's server. The browser never sees the service token,
 // and every answer is private to one person, so nothing here may be cached.
 import { cookies } from "next/headers";
+import { requestLang } from "./request-lang.js";
 import { COOKIE } from "./session.js";
 
 const reply = (body, status) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -14,7 +15,7 @@ export async function callWorker(req, method, path, body) {
     const r = await fetch(`${WORKER_URL.replace(/\/$/, "")}/app${path}`, {
       method, cache: "no-store",
       headers: {
-        authorization: `Bearer ${TRIGGER_TOKEN.trim()}`, "x-client-ip": ip, "user-agent": "voltwise-dashboard",
+        authorization: `Bearer ${TRIGGER_TOKEN.trim()}`, "x-client-ip": ip, "user-agent": "voltwise-dashboard", "x-lang": await requestLang(),
         ...(session ? { "x-session": session } : {}), ...(body ? { "content-type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),

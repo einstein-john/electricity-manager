@@ -105,3 +105,12 @@ run("the maintenance endpoints take any of the owner's meters", async (w) => {
   assert.equal((await w.call("GET", "/history?account=00888888")).latest.balance, 90);
   assert.equal((await w.call("GET", "/history?account=00999999")).status, 404);
 });
+
+run("in Turkish, a message names its meter in Turkish", async (w) => {
+  Object.assign(w.net.balances, { "00777777": 300, "00888888": 300 });
+  const s = await w.signIn("a@example.com");
+  await add(w, s, "00777777"); await add(w, s, "00888888");
+  await w.call("PUT", "/app/lang", { session: s, body: { lang: "tr" } });
+  await w.call("POST", "/app/report", { session: s });
+  assert.match(w.net.emails.at(-1).subject, /^Sonu 7777 olan sayaç: ⚠️ Düşük bakiye/);
+});

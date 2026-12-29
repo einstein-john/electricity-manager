@@ -1,5 +1,6 @@
 // Reads one meter, stores the reading and sends whatever is due.
 import { fetchAccount } from "./kibtek.js";
+import { translator } from "./i18n.js";
 import { analyse, buildReport, deductionPush, forMeter, KEEP_HOURS, takenOff } from "./report.js";
 import { notify } from "./notify.js";
 import { sendPush } from "./push.js";
@@ -36,8 +37,9 @@ async function readMeter(env, user, meter, now) {
     reading = await fetchAccount(meter.account, { type: meter.type });
   } catch (e) {
     const tell = user.is_owner && (reportDue || st.lastOk !== false);
-    const report = { text: `❌ Electricity monitor could not read your account:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
-    const { sent } = tell ? await notify(env, user, await named(env, meter, report)) : { sent: [] };
+    const t = translator(user.lang);
+    const problem = { text: `❌ ${t("Electricity monitor could not read your account:")}\n${e.message}`, subject: `❌ ${t("Electricity monitor error")}`, low: true };
+    const { sent } = tell ? await notify(env, user, await named(env, user, meter, problem)) : { sent: [] };
     await saveStatus(db, meter.id, {
       ...st, lastRunAt: iso, lastOk: false, lastError: e.message,
       ...(sent.length ? { lastSent: { at: iso, channels: sent, low: Boolean(st.lastLow), manual: false } } : {}),
@@ -59,9 +61,10 @@ async function readMeter(env, user, meter, now) {
   const taken = takenOff(await getReadings(db, meter.id, st.deductionsToldTo ?? now - 24 * 3600e3));
   let sent = [], errors = [];
   if (reportDue || alertDue) {
-    const r = await report(env, meter, reading, now);
-    if (alertDue && taken) r.push.detail = `${taken.toFixed(2)} TL taken off. ${r.push.detail}`;
-    ({ sent, errors } = await notify(env, user, await named(env, meter, r), { push: alertDue, fallback: alertDue }));
+    const r = await report(env, user, meter, reading, now);
+    const t = translator(user.lang);
+    if (alertDue && taken) r.push.detail = `${t("{amount} taken off.", { amount: t.tl(taken) })} ${r.push.detail}`;
+    ({ sent, errors } = await notify(env, user, await named(env, user, meter, r), { push: alertDue, fallback: alertDue }));
   }
   if (errors.length) console.error(errors.join("\n"));
   // A low-balance notification already covers it, and a second one wouldn't fit in the requests BATCH counts on.
@@ -83,7 +86,7 @@ async function readMeter(env, user, meter, now) {
 // device failed, so the next reading tries again; with no devices there's nothing to retry.
 async function tellDeduction(env, user, meter, taken, balance) {
   try {
-    const { sent, errors } = await sendPush(env, user, (await named(env, meter, { push: deductionPush(taken, balance) })).push);
+    const { sent, errors } = await sendPush(env, user, (await named(env, user, meter, { push: deductionPush(taken, balance, translator(user.lang)) })).push);
     if (errors.length) console.error(errors.join("\n"));
     return sent > 0 || !errors.length;
   } catch (e) { console.error(e.message); return false; }
@@ -97,8 +100,8 @@ async function tellPostpaid(env, user, meter, reading, now) {
   const a = analysePostpaid(readings, now);
   const seen = st.alerted || [];
   const fresh = postpaidAlerts(a, now).filter((x) => !seen.includes(x.key));
-  const r = buildPostpaidReport(reading, a, fresh, env, new Date(now));
-  const { sent, errors } = fresh.length ? await notify(env, user, await named(env, meter, r), { push: true, fallback: true }) : { sent: [], errors: [] };
+  const r = buildPostpaidReport(reading, a, fresh, env, new Date(now), translator(user.lang));
+  const { sent, errors } = fresh.length ? await notify(env, user, await named(env, user, meter, r), { push: true, fallback: true }) : { sent: [], errors: [] };
   if (errors.length) console.error(errors.join("\n"));
   // Sent alerts stay marked while their reading is kept, even if Kıb-Tek hides the amount for a
   // while. Ones that couldn't be sent stay unmarked, so the next reading tries again.
@@ -118,28 +121,29 @@ export async function skipOldAlerts(db, meter, now) {
 }
 
 // Someone with one meter doesn't need to be told which one a message is about.
-async function named(env, meter, r) {
+async function named(env, user, meter, r) {
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM meters WHERE user_id = ? AND active = 1").bind(meter.user_id).first();
-  return n > 1 ? forMeter(r, meter) : r;
+  return n > 1 ? forMeter(r, meter, translator(user.lang)) : r;
 }
 
 export const limitFor = (meter, reading) => meter.low_limit ?? reading.warningLimit;
 
-async function report(env, meter, reading, now) {
+async function report(env, user, meter, reading, now) {
+  const t = translator(user.lang);
   if (meter.type === "postpaid") {
     const latest = { t: now, due: reading.due, active: reading.active };
-    return buildPostpaidReport(reading, analysePostpaid([...(await getPostpaid(env.DB, meter.id)), latest], now), [], env, new Date(now));
+    return buildPostpaidReport(reading, analysePostpaid([...(await getPostpaid(env.DB, meter.id)), latest], now), [], env, new Date(now), t);
   }
   const history = await getReadings(env.DB, meter.id, now - KEEP_HOURS * 3600e3);
   const a = analyse(history.filter((r) => r.t !== now), reading, now, meter.corrections.chargeAt.map((t) => Date.parse(t)));
-  return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now));
+  return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now), t);
 }
 
 // "Send report" in the app: reads the meter now and sends it, without adding to the history.
 export async function sendReport(env, user, meter, now = Date.now()) {
   const reading = await fetchAccount(meter.account, { type: meter.type });
-  const r = await report(env, meter, reading, now);
-  const { sent, errors } = await notify(env, user, await named(env, meter, r), { fallback: true });
+  const r = await report(env, user, meter, reading, now);
+  const { sent, errors } = await notify(env, user, await named(env, user, meter, r), { fallback: true });
   if (sent.length) {
     const at = new Date(now).toISOString();
     await saveStatus(env.DB, meter.id, { ...meter.status, lastSent: { at, channels: sent, low: r.low, manual: true }, ...(r.low && meter.type !== "postpaid" ? { lastLowAlertAt: at } : {}) });
