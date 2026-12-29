@@ -108,7 +108,7 @@ run("the owner's routine and hand-sent reports don't notify, alerts do", { kv: {
   assert.deepEqual([w.net.telegram.length, w.net.pushes.length], [2, 0]);
   w.net.balances["00123456"] = 150;
   await w.tick("2027-01-05T10:00:00Z"); // next read, 12:00 local
-  assert.deepEqual([w.net.telegram.length, w.net.pushes.length], [3, 1]);
+  assert.deepEqual([w.net.telegram.length, w.net.pushes.length], [3, 1]); // low and taken off: one notification
 });
 
 run("a postpaid bill notifies without the amount", OPEN, async (w) => {
@@ -166,4 +166,64 @@ run("signing out while a device is being turned on leaves it off", OPEN, async (
   w.net.onPush = () => w.db.prepare("DELETE FROM sessions").run();
   assert.equal((await turnOn(w, s, phone(FCM + "late"))).status, 401);
   assert.equal((await w.db.prepare("SELECT COUNT(*) AS n FROM push_devices").first()).n, 0);
+});
+
+run("money taken off overnight is told once, in the morning, on devices only", OPEN, async (w) => {
+  const s = await person(w, "a@example.com", "00777777", 500);
+  await w.db.prepare("UPDATE readings SET t = ?").bind(Date.parse("2027-01-03T19:00:00Z")).run();
+  await w.db.prepare("UPDATE meters SET status = json_set(status, '$.deductionsToldTo', ?)").bind(Date.parse("2027-01-03T19:00:00Z")).run();
+  const [plain, amounts] = [phone(FCM + "plain"), phone(FCM + "amounts")];
+  await turnOn(w, s, plain); await turnOn(w, s, { ...amounts, amounts: true });
+  w.net.pushes.length = 0; w.net.emails.length = 0;
+  const at = async (iso, balance) => { w.net.balances["00777777"] = balance; await dueNow(w); await w.tick(iso); return w.net.pushes.length; };
+  const last = (p) => p.read(w.net.pushes.filter((m) => m.url === p.endpoint).at(-1));
+  assert.equal(await at("2027-01-04T01:00:00Z", 487.5), 0); // 03:00 local: they're asleep
+  w.net.pushStatus = { [plain.endpoint]: 500, [amounts.endpoint]: 500 };
+  assert.equal(await at("2027-01-04T07:00:00Z", 487.5), 2); // 09:00, but the push services are down
+  w.net.pushStatus = {};
+  assert.equal(await at("2027-01-04T10:00:00Z", 487.5), 4); // so again at 12:00
+  assert.equal(last(plain).title, "Kıb-Tek took money off your balance");
+  assert.doesNotMatch(JSON.stringify(last(plain)), /\d/);
+  assert.equal(last(amounts).body, "12.50 TL taken off. 487.50 TL left.");
+  assert.equal(await at("2027-01-04T13:00:00Z", 487.5), 4); // told already
+  assert.equal(await at("2027-01-04T16:00:00Z", 900), 4); // a top-up isn't a deduction
+  assert.equal(await at("2027-01-04T20:00:00Z", 880), 4); // 22:00: waits for the morning
+  await w.db.prepare("UPDATE users SET lang = 'tr'").run();
+  assert.equal(await at("2027-01-05T07:00:00Z", 870), 6);
+  assert.equal(last(amounts).body, "30,00 TL kesildi. 870,00 TL kaldı.");
+  assert.equal(w.net.emails.length, 0);
+});
+
+run("a low balance and the deduction behind it make one notification", OPEN, async (w) => {
+  const s = await person(w, "a@example.com", "00777777", 500);
+  await w.db.prepare("UPDATE readings SET t = ?").bind(Date.parse("2027-01-03T19:00:00Z")).run();
+  await w.db.prepare("UPDATE meters SET status = json_remove(status, '$.deductionsToldTo')").run(); // from before this existed
+  const p = phone(FCM + "p");
+  const plain = phone(FCM + "plain");
+  await turnOn(w, s, { ...p, amounts: true }); await turnOn(w, s, plain);
+  w.net.pushes.length = 0;
+  w.net.balances["00777777"] = 390;
+  for (const h of ["01", "07"]) { await dueNow(w); await w.tick(`2027-01-04T${h}:00:00Z`); }
+  assert.equal(w.net.pushes.length, 2); // one for each device
+  const got = (d) => d.read(w.net.pushes.find((m) => m.url === d.endpoint)).body;
+  assert.equal(got(plain), "Kıb-Tek took money off your balance. Time to top up. Tap to see your balance.");
+  assert.match(got(p), /^110\.00 TL taken off\. 390\.00 TL left/);
+});
+
+run("with several meters a notification names its meter and opens it, and doesn't replace another's", OPEN, async (w) => {
+  const s = await person(w, "a@example.com", "00777777", 500);
+  w.net.balances["00888888"] = 500;
+  await w.call("PUT", "/app/meter", { session: s, body: { account: "00888888", mine: true, name: "Mum's flat" } });
+  const p = phone(FCM + "a1");
+  await turnOn(w, s, p);
+  Object.assign(w.net.balances, { "00777777": 100, "00888888": 100 });
+  await dueNow(w);
+  w.net.pushes.length = 0;
+  await w.tick("2027-01-04T17:00:00Z");
+  await w.tick("2027-01-04T17:05:00Z");
+  const { meters } = await w.call("GET", "/app/data", { session: s });
+  const got = w.net.pushes.map(p.read).sort((a, b) => a.title.localeCompare(b.title));
+  assert.deepEqual(got.map((m) => m.title), ["Meter ending 7777: About a day of electricity left", "Mum's flat: About a day of electricity left"]);
+  assert.deepEqual(got.map((m) => m.meter), meters.map((m) => m.id));
+  assert.equal(new Set(got.map((m) => m.tag)).size, 2);
 });

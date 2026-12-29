@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derive, period, fmtLeft } from "./derive.js";
+import { derive, months, period, fmtLeft } from "./derive.js";
 
 const H = 3600e3;
 const now = Date.parse("2026-12-21T15:30:00Z");
@@ -105,4 +105,22 @@ test("a morning update's usage belongs to the day before; today is pending", () 
   assert.equal(by["2026-03-13"].pending, true);   // not known until tomorrow
   assert.equal(d.yesterday, 15);
   assert.equal(w.other, 0);
+});
+
+test("months average the days that can be known", () => {
+  const day = 24 * H, t0 = Date.parse("2026-10-30T01:00:00Z"); // 03:00 local, just after the nightly update
+  let b = 2000;
+  const all = Array.from({ length: 60 }, (_, i) => { // 10 a day in October and November, 20 in December
+    const t = t0 + i * day, billed = new Date(t - day).getUTCMonth();
+    if (i) b += i === 5 ? 15 : billed === 11 ? -20 : -10; // a credit hides 3 November
+    return [t, b];
+  });
+  const readings = all.slice(30).map(([t, balance]) => ({ time: new Date(t).toISOString(), balance }));
+  const got = months({ timezone: "Europe/Athens", older: all.slice(0, 30), readings }, all.at(-1)[0]);
+  assert.deepEqual(got.map(({ key, avg, total, days }) => ({ key, avg, total, days })), [
+    { key: "2026-10", avg: 10, total: 10, days: 1 },
+    { key: "2026-11", avg: 10, total: 290, days: 29 },
+    { key: "2026-12", avg: 20, total: 540, days: 27 },
+  ]);
+  assert.deepEqual(months({ readings: [] }), []);
 });

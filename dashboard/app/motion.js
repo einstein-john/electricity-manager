@@ -17,6 +17,7 @@ let moves = 0;
 // Changes the screen with a transition. `fn` sets the React state; `move` picks the styles:
 //   open: the logo becomes the Now tab     close: the other way round
 //   start: the first wait ends             step, back, sent: from one full page to the next
+//   meter: another meter's figures, under the picker, which stays where it is
 // Browsers without view transitions just change the screen.
 export async function change(fn, move) {
   const from = where();
@@ -27,7 +28,7 @@ export async function change(fn, move) {
   const end = () => { if (id === moves) delete root().dataset.move; };
   // The new screen's own movement (figures counting up) lasts longer than the transition.
   const done = () => setTimeout(end, 1300);
-  if (!document.startViewTransition) { show(); done(); return; }
+  if (!document.startViewTransition || move === "meter") { show(); done(); return; }
   if (move === "open") root().dataset.leaving = ""; // the envelope is the bolt again before it travels
   const vt = document.startViewTransition(() => {
     show();

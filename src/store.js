@@ -1,24 +1,34 @@
 // Everything that touches the database (D1). Meters, readings and the one-time move from KV.
-import { KEEP_HOURS } from "./report.js";
+import { KEEP_CHANGES_DAYS, KEEP_HOURS } from "./report.js";
 import { KEEP_DAYS } from "./postpaid.js";
 import { parse, lowerEmail } from "./util.js";
 
 const HOUR = 3600e3;
 const hydrate = (m) => m && { ...m, status: parse(m.status), corrections: cleanCorrections(parse(m.corrections)) || { payments: [], chargeAt: [] } };
 
-export const activeMeter = async (db, userId) => hydrate(await db.prepare("SELECT * FROM meters WHERE user_id = ? AND active = 1").bind(userId).first());
+export const MAX_METERS = 5; // per person, so one login can't use up the readings everyone shares
+
+// The meters a person follows, oldest first, each with its newest amount (`latest`).
+export async function followedMeters(db, userId) {
+  const { results } = await db.prepare(
+    "SELECT m.*, (SELECT b FROM readings r WHERE r.meter_id = m.id ORDER BY t DESC LIMIT 1) AS latest FROM meters m WHERE user_id = ? AND active = 1 ORDER BY added_at, id",
+  ).bind(userId).all();
+  return results.map(hydrate);
+}
 export const owner = (db) => db.prepare("SELECT * FROM users WHERE is_owner = 1").first();
 // Only a preference: a problem saving it must never stop someone from using the app.
 export const saveLang = (db, userId, lang) => db.prepare("UPDATE users SET lang = ? WHERE id = ?").bind(lang, userId).run().catch((e) => console.error(e.message));
 export const nextHour = (now) => (Math.floor(now / HOUR) + 1) * HOUR;
 
-// Takes up to `limit` meters whose reading is due: the owner's first, then the longest-waiting. Claiming moves them
+// Takes up to `limit` meters whose reading is due: the owner's first, then the longest-waiting. Only one
+// per person each time, so someone with several can't hold up the others. Claiming moves them
 // 15 minutes on in the same statement, so overlapping runs never read a meter twice, and one
 // whose run dies is picked up again.
 export async function claimDue(db, now, limit) {
   const { results } = await db.prepare(
     `UPDATE meters SET next_read_at = ?1 WHERE id IN
-       (SELECT id FROM meters WHERE active = 1 AND next_read_at <= ?2 ORDER BY user_id = (SELECT id FROM users WHERE is_owner = 1) DESC, next_read_at, id LIMIT ?3)
+       (SELECT id FROM (SELECT id, user_id, next_read_at, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY next_read_at, id) AS n FROM meters WHERE active = 1 AND next_read_at <= ?2)
+        WHERE n = 1 ORDER BY user_id = (SELECT id FROM users WHERE is_owner = 1) DESC, next_read_at, id LIMIT ?3)
      RETURNING *`,
   ).bind(now + 15 * 60e3, now, limit).all();
   return results.map(hydrate);
@@ -35,7 +45,16 @@ export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET n
 
 export const addReading = (db, meterId, t, reading, type = "prepaid") => (type === "postpaid" ? addPostpaid(db, meterId, t, reading) : db.batch([
   db.prepare("INSERT OR REPLACE INTO readings (meter_id, t, b, active) VALUES (?, ?, ?, ?)").bind(meterId, t, reading.balance, reading.active ? 1 : 0),
-  db.prepare("DELETE FROM readings WHERE meter_id = ? AND t < ?").bind(meterId, t - KEEP_HOURS * HOUR),
+  // After KEEP_HOURS a reading goes if the balance was the same before and after it. What's left is
+  // both ends of every change, about 3 a day, so usage can still be worked out exactly. It looks a
+  // week back, not at everything, because this runs with every reading.
+  db.prepare(
+    `DELETE FROM readings WHERE meter_id = ?1 AND t IN (
+       SELECT t FROM readings WHERE meter_id = ?1 AND t < ?4 UNION ALL
+       SELECT r.t FROM readings r WHERE r.meter_id = ?1 AND r.t >= ?2 AND r.t < ?3
+       AND r.b = (SELECT p.b FROM readings p WHERE p.meter_id = ?1 AND p.t < r.t ORDER BY p.t DESC LIMIT 1)
+       AND r.b = (SELECT n.b FROM readings n WHERE n.meter_id = ?1 AND n.t > r.t ORDER BY n.t LIMIT 1))`,
+  ).bind(meterId, t - (KEEP_HOURS + 7 * 24) * HOUR, t - KEEP_HOURS * HOUR, t - KEEP_CHANGES_DAYS * 24 * HOUR),
 ]));
 
 // Postpaid amounts change about once a month, so a reading is stored only when something changed.
@@ -59,18 +78,29 @@ export async function getReadings(db, meterId, since = 0) {
   return results;
 }
 
-// Makes this number the person's active meter. A number they had before comes back with its history.
-export async function setMeter(db, userId, account, reading, now, type = "prepaid") {
-  const status = { lastRunAt: new Date(now).toISOString(), lastOk: true, lastError: null, warningLimit: reading.warningLimit };
-  const [, , row] = await db.batch([
-    db.prepare("UPDATE meters SET active = 0 WHERE user_id = ? AND NOT (account = ? AND type = ?)").bind(userId, account, type),
+export async function getChanges(db, meterId, before) {
+  const { results } = await db.prepare("SELECT t, b FROM readings WHERE meter_id = ? AND t < ? AND b IS NOT NULL ORDER BY t").bind(meterId, before).all();
+  return results.map((r) => [r.t, r.b]);
+}
+
+// Adds this number to the meters a person follows and returns its id, or null when they already have
+// MAX_METERS. A number they had before comes back with its history.
+export async function addMeter(db, userId, account, reading, now, type = "prepaid", name = null) {
+  const status = { lastRunAt: new Date(now).toISOString(), lastOk: true, lastError: null, warningLimit: reading.warningLimit, deductionsToldTo: now };
+  const [, saved] = await db.batch([
+    // The same number is either prepaid or postpaid, never both.
+    db.prepare("UPDATE meters SET active = 0 WHERE user_id = ? AND account = ? AND type <> ?").bind(userId, account, type),
     db.prepare(
-      `INSERT INTO meters (id, user_id, account, type, active, next_read_at, status) VALUES (?, ?, ?, ?, 1, ?, ?)
-       ON CONFLICT (user_id, account, type) DO UPDATE SET active = 1, next_read_at = excluded.next_read_at, status = excluded.status`,
-    ).bind(crypto.randomUUID(), userId, account, type, nextHour(now), JSON.stringify(status)),
-    db.prepare("SELECT id FROM meters WHERE user_id = ? AND active = 1").bind(userId),
+      `INSERT INTO meters (id, user_id, account, type, active, next_read_at, status, name, added_at) SELECT ?1, ?2, ?3, ?4, 1, ?5, ?6, ?7, ?8
+       WHERE (SELECT COUNT(*) FROM meters WHERE user_id = ?2 AND active = 1 AND account <> ?3) < ?9
+       ON CONFLICT (user_id, account, type) DO UPDATE SET active = 1, next_read_at = excluded.next_read_at, status = excluded.status,
+         name = COALESCE(excluded.name, name), added_at = excluded.added_at
+       RETURNING id`,
+    ).bind(crypto.randomUUID(), userId, account, type, nextHour(now), JSON.stringify(status), name, now, MAX_METERS),
   ]);
-  await addReading(db, row.results[0].id, now, reading, type);
+  const id = saved.results[0]?.id ?? null;
+  if (id) await addReading(db, id, now, reading, type);
+  return id;
 }
 
 export function cleanCorrections(c) {

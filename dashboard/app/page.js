@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { derive } from "../lib/derive.js";
+import { derive, months } from "../lib/derive.js";
 import { lang, t } from "../lib/i18n.js";
 import Now from "./Now.js";
 import History from "./History.js";
@@ -9,6 +9,7 @@ import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
+import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { Opening, Tick, change, useFlash, where } from "./motion.js";
 import { trackScreen } from "./analytics.js";
@@ -21,27 +22,37 @@ export default function Page() {
   const [loading, setLoading] = useState(false);
   const [dark, setDark] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
-  const [changing, setChanging] = useState(false); // changing the electricity number
+  const [adding, setAdding] = useState(false); // adding another meter
   const [reporting, setReporting] = useState(false); // writing a bug report or feature request
 
-  const load = useCallback(async () => {
+  // Loads one meter: the one asked for, or else the one shown last. If a newer load has started in the
+  // meantime, its answer counts and this one is dropped.
+  const latest = useRef(0);
+  const load = useCallback(async (meter) => {
+    const run = ++latest.current;
     setLoading(true);
     try {
-      const got = await api("GET", "data");
+      const id = typeof meter === "string" ? meter : chosenMeter.get();
+      const got = await api("GET", id ? `data?meter=${encodeURIComponent(id)}` : "data");
+      if (run !== latest.current) return;
+      chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
       const show = () => { setData(got); setSignedOut(false); setError(null); };
       const from = where();
-      if (from === "app") show();
+      if (from === "app") { if (typeof meter === "string") await change(show, "meter"); else show(); }
       else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
     } catch (e) {
+      if (run !== latest.current) return;
       if (e.status === 401) await change(() => { setSignedOut(true); setData(null); setError(null); }, where() === "app" ? "close" : "start"); else setError(e.message);
     }
-    finally { setLoading(false); }
+    finally { if (run === latest.current) setLoading(false); }
   }, []);
 
   useEffect(() => {
-    load();
+    // A notification opens the meter it's about.
+    load(new URLSearchParams(location.search).get("meter") || undefined);
+    if (location.search) history.replaceState(null, "", location.pathname + location.hash);
     setDark(document.documentElement.dataset.theme === "dark");
     const h = location.hash.slice(1);
     if (["now", "history", "alerts"].includes(h)) setTab(h);
@@ -56,6 +67,7 @@ export default function Page() {
   };
 
   const d = useMemo(() => (data?.account ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
+  const perMonth = useMemo(() => (data?.account && data.type !== "postpaid" ? months(data, Date.now(), { chargeAt: data.corrections?.chargeAt || [] }) : []), [data]);
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
@@ -64,18 +76,19 @@ export default function Page() {
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
-    await change(() => { setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now"); }, "close");
+    chosenMeter.set(null);
+    await change(() => { setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); go("now"); }, "close");
   };
 
-  const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
+  const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (signedOut) return <SignIn onDone={load} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
-  if (data && (!data.account || changing)) {
-    return <MeterForm current={data.account} onDone={async () => { await load(); await change(() => { setChanging(false); go("now"); }, "open"); }}
-      onCancel={data.account ? () => setChanging(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
+  if (data && (!data.account || adding)) {
+    return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
+      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
   }
 
   return (
@@ -83,11 +96,12 @@ export default function Page() {
       <main className="app">
         {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
         {!d && !error && <Opening />}
-        {d && tab === "now" && !postpaid && <Now d={d} data={data} theme={theme} refresh={refresh} />}
+        {d && <MeterPicker data={data} loading={loading} onPick={load} />}
+        {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
-        {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
+        {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts d={d} data={data} push={push} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
+        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />
