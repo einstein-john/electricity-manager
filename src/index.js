@@ -3,7 +3,7 @@ import { fetchAccount } from "./kibtek.js";
 import { history, readDue, sendReport } from "./meter.js";
 import { KEEP_HOURS } from "./report.js";
 import { activeMeter, addReading, cleanCorrections, ensureOwner, owner } from "./store.js";
-import { json, safeEqual } from "./util.js";
+import { isDailyLimit, json, safeEqual } from "./util.js";
 
 export default {
   // Every 5 minutes (see wrangler.toml): reads the meters that are due, each about once an hour.
@@ -38,9 +38,15 @@ export default {
     if (!env.TRIGGER_TOKEN) return json({ error: "Disabled: set the TRIGGER_TOKEN secret" }, 403);
     if (!trusted) return json({ error: "Forbidden" }, 403);
 
-    await ensureOwner(env);
-    if (url.pathname.startsWith("/app/")) return app(request, env, url.pathname.slice(4));
-    return maintenance(request, env, url);
+    try {
+      await ensureOwner(env);
+      if (url.pathname.startsWith("/app/")) return await app(request, env, url.pathname.slice(4));
+      return await maintenance(request, env, url);
+    } catch (e) {
+      if (!isDailyLimit(e)) throw e;
+      console.error(e.message);
+      return json({ error: "VoltWise has reached its daily limit", limit: "day" }, 503); // the dashboard has a screen for this
+    }
   },
 };
 
@@ -80,6 +86,7 @@ async function maintenance(request, env, url) {
       return json({ balance: r.balance, warningLimit: r.warningLimit, due: r.due, fields: r.fields, active: r.active, recorded: request.method === "POST" });
     }
   } catch (e) {
+    if (isDailyLimit(e)) throw e;
     return json({ error: e.message }, 502);
   }
   return json({ error: "Not found" }, 404);

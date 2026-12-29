@@ -279,6 +279,8 @@ export const TR = {
   "You seem to be offline. Try again.": "İnternet bağlantınız yok gibi görünüyor. Yeniden deneyin.",
   "Something went wrong ({code})": "Bir şeyler ters gitti ({code})",
   "VoltWise can't be reached right now. Try again in a minute.": "Şu anda VoltWise'a ulaşılamıyor. Bir dakika sonra yeniden deneyin.",
+  "VoltWise has reached today's limit. It works again at {time}.": "VoltWise bugünkü sınırına ulaştı. Saat {time} itibarıyla yeniden çalışacak.",
+  "VoltWise is paused, probably because it has used up its hosting allowance. Try again later.": "VoltWise duraklatıldı. Büyük olasılıkla barındırma kotası doldu. Daha sonra yeniden deneyin.",
   "Too many requests. Wait a minute and try again.": "Çok fazla istek yapıldı. Bir dakika bekleyip yeniden deneyin.",
   "Add your electricity number first": "Önce hesap numaranızı ekleyin",
   "Enter an amount in TL": "TL olarak bir tutar yazın",
@@ -313,4 +315,15 @@ export const TR = {
   "That's too long. Shorten it and try again.": "Bu çok uzun. Kısaltıp yeniden deneyin.",
   "Too many reports today. Try again tomorrow.": "Bugün çok fazla bildirim gönderildi. Yarın yeniden deneyin.",
   "That couldn't be sent. Try again in a few minutes.": "Gönderilemedi. Birkaç dakika sonra yeniden deneyin.",
+
+  // When a hosting limit is reached (Limit.js; the "paused" texts are also in public/sw.js)
+  "Back at {time}": "Saat {time} itibarıyla açılacak",
+  "VoltWise has reached its limit for today. It starts again by itself.": "VoltWise bugünkü sınırına ulaştı. Kendiliğinden yeniden açılacak.",
+  "Your readings are safe. Your meter may not be checked until then, so an alert could come late.": "Kayıtlarınız güvende. O zamana kadar sayacınız okunmayabilir, bu yüzden bir uyarı gecikebilir.",
+  "VoltWise is paused": "VoltWise duraklatıldı",
+  "It has probably used up its hosting allowance, so the app can't open. We don't know yet when it will be back.": "Büyük olasılıkla barındırma kotası doldu, bu yüzden uygulama açılamıyor. Ne zaman geri geleceği henüz belli değil.",
+  "Your readings are safe. Your meter should still be checked, and your alerts should still arrive.": "Kayıtlarınız güvende. Sayacınız okunmaya, uyarılarınız da gelmeye devam etmeli.",
+  "Try again": "Yeniden dene",
+  "Trying…": "Deneniyor…",
+  "Open Kıb-Tek's site": "Kıb-Tek'in sitesini aç",
 };

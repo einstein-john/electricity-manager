@@ -7,7 +7,7 @@ import { api } from "./api.js";
 import { other, otherName, switchLang } from "./Lang.js";
 import { rich } from "./rich.js";
 
-const Logo = () => <div className="pin-logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg></div>;
+export const Logo = () => <div className="pin-logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg></div>;
 
 // Runs an action with a busy flag and one message under the form.
 export function useAction() {

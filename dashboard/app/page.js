@@ -9,6 +9,7 @@ import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
+import Limit from "./Limit.js";
 import { api } from "./api.js";
 import { trackScreen } from "./analytics.js";
 import { dropSubscription, usePush } from "./push.js";
@@ -17,6 +18,7 @@ export default function Page() {
   const [tab, setTab] = useState("now");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [limit, setLimit] = useState(null); // "day" or "hosting" when the app can't load because of a hosting limit
   const [loading, setLoading] = useState(false);
   const [dark, setDark] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
@@ -29,9 +31,10 @@ export default function Page() {
       const got = await api("GET", "data");
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
-      setData(got);
+      setData(got); setLimit(null);
       setSignedOut(false); setError(null);
     } catch (e) {
+      setLimit(e.limit || null);
       if (e.status === 401) { setSignedOut(true); setData(null); setError(null); } else setError(e.message);
     }
     finally { setLoading(false); }
@@ -40,6 +43,9 @@ export default function Page() {
   useEffect(() => {
     load();
     setDark(document.documentElement.dataset.theme === "dark");
+    // Shows its own page when Vercel has paused the app and nothing can be loaded (public/sw.js).
+    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+    try { localStorage.lang = lang(); } catch {} // for that page: it can't read the cookie
     const h = location.hash.slice(1);
     if (["now", "history", "alerts"].includes(h)) setTab(h);
   }, [load]);
@@ -62,12 +68,14 @@ export default function Page() {
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
+    setLimit(null);
     setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
   };
 
-  const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
+  if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
   if (signedOut) return <SignIn onDone={load} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
