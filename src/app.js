@@ -5,9 +5,9 @@ import { feedbackReady, sendFeedback } from "./feedback.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
 import { pushDevice, vapid } from "./push.js";
-import { activeMeter, setMeter } from "./store.js";
+import { addMeter, followedMeters, MAX_METERS } from "./store.js";
 import { botFor, describe, telegramSetup } from "./telegram.js";
-import { history, sendReport, skipOldAlerts } from "./meter.js";
+import { history, sendReport, skipOldAlerts, summary } from "./meter.js";
 import { json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
 
 const LOGIN_TTL = 15 * 60e3;
@@ -35,19 +35,31 @@ export async function app(request, env, path) {
     ]);
     return json({ ok: true });
   }
-  if (route === "PUT /meter") return putMeter(env, user, body);
   if (route === "POST /feedback") return sendFeedback(env, user, body);
   if (path === "/push") return pushDevice(env, user, hash, request.method, body);
   if (path === "/telegram") return telegramSetup(env, user, request.method, body);
   if (path === "/members" && user.is_owner) return members(request.method, env, body);
 
-  const meter = await activeMeter(env.DB, user.id);
+  // Which meter this is about. Looked for among the person's own, so an id from someone else finds nothing.
+  const meters = await followedMeters(env.DB, user.id);
+  if (route === "PUT /meter") return putMeter(env, user, meters, body);
+  const id = request.method === "GET" ? new URL(request.url).searchParams.get("meter") : body.meter;
+  const meter = id ? meters.find((m) => m.id === id) : meters[0];
   if (route === "GET /data") {
     const bot = await botFor(env, user), to = channels(env, user, bot);
     const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env) };
-    return json({ user: me, feedback: feedbackReady(env), pushKey: (await vapid(env.DB)).publicKey, telegram: describe(env, user, bot), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(meter ? await history(env, user, meter) : { account: null }) });
+    return json({ user: me, feedback: feedbackReady(env), pushKey: (await vapid(env.DB)).publicKey, telegram: describe(env, user, bot), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(await meterData(env, user, meters, meter ?? meters[0])) });
   }
-  if (!meter) return json({ error: "Add your electricity number first" }, 409);
+  if (!meter) return id ? json({ error: "You don't follow this meter any more. Reload the page." }, 404) : json({ error: "Add your electricity number first" }, 409);
+  if (route === "PATCH /meter") {
+    await env.DB.prepare("UPDATE meters SET name = ? WHERE id = ?").bind(cleanName(body.name), meter.id).run();
+    return json({ ok: true });
+  }
+  if (route === "DELETE /meter") {
+    if (!id) return json({ error: "Which meter?" }, 400);
+    await env.DB.prepare("UPDATE meters SET active = 0 WHERE id = ?").bind(meter.id).run();
+    return json({ ok: true });
+  }
   if (route === "PUT /limit") {
     const limit = Number(body.limit);
     if (typeof body.limit !== "number" || !(limit >= 0 && limit <= 100000)) return json({ error: "Enter an amount in TL" }, 400);
@@ -67,6 +79,14 @@ export async function app(request, env, path) {
   }
   return json({ error: "Not found" }, 404);
 }
+
+const meterData = async (env, user, meters, meter) => ({
+  meters: meters.map(summary), maxMeters: MAX_METERS,
+  ...(meter ? { meter: meter.id, ...(await history(env, user, meter)) } : { account: null }),
+});
+
+// What someone calls a meter ("Mum's flat"). Null when left empty.
+const cleanName = (s) => [...String(s ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim()].slice(0, 30).join("").trim() || null;
 
 const isOpen = (env) => env.SIGNUP === "open";
 
@@ -158,15 +178,21 @@ async function verify(env, body) {
 // Checks the number with Kıb-Tek before saving it. Kıb-Tek shows a balance to anyone who has the
 // number, so ownership can't be proven. What the app can do: ask the person to confirm it's
 // theirs, never show the name or address, and limit how many numbers one person can try.
-async function putMeter(env, user, body) {
+async function putMeter(env, user, meters, body) {
   const db = env.DB, now = Date.now();
   const account = String(body.account ?? "").replace(/[\s*-]/g, "");
   if (!/^\d{4,12}$/.test(account)) return json({ error: "Enter the digits of your electricity number" }, 400);
   if (body.type !== undefined && body.type !== "prepaid" && body.type !== "postpaid") return json({ error: "Choose how you pay" }, 400);
   if (body.mine !== true) return json({ error: "Confirm that this is your meter" }, 400);
-  const current = await activeMeter(db, user.id);
-  const same = current?.account === account;
-  if (same && current.type === (body.type ?? current.type)) return json({ ok: true, type: current.type });
+  const name = cleanName(body.name);
+  const current = meters.find((m) => m.account === account);
+  const already = async () => {
+    if (name) await db.prepare("UPDATE meters SET name = ? WHERE id = ?").bind(name, current.id).run();
+    return json({ ok: true, type: current.type, meter: current.id });
+  };
+  const full = () => json({ error: `You can follow up to ${MAX_METERS} meters. Remove one first.` }, 409);
+  if (current && current.type === (body.type ?? current.type)) return already();
+  if (!current && meters.length >= MAX_METERS) return full();
 
   const day = now - 24 * 3600e3;
   const counted = await db.prepare("INSERT INTO lookups (user_id, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM lookups WHERE user_id = ?1 AND t > ?3) < ?4").bind(user.id, now, day, LOOKUPS_PER_DAY).run();
@@ -176,10 +202,11 @@ async function putMeter(env, user, body) {
   const found = await findAccount(account, body.type ?? "prepaid");
   if (!found) return json({ error: "Kıb-Tek didn't find an account with this number. Check the number, or try again in a few minutes." }, 422);
   const { type, reading } = found;
-  if (same && current.type === type) return json({ ok: true, type });
-  await setMeter(db, user.id, account, reading, now, type);
-  if (type === "postpaid") await skipOldAlerts(db, user, now);
-  return json({ ok: true, type });
+  if (current?.type === type) return already();
+  const id = await addMeter(db, user.id, account, reading, now, type, name);
+  if (!id) return full();
+  if (type === "postpaid") await skipOldAlerts(db, (await followedMeters(db, user.id)).find((m) => m.id === id), now);
+  return json({ ok: true, type, meter: id });
 }
 
 // People don't always know how they pay, and Kıb-Tek only finds a number in its own section

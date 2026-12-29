@@ -205,3 +205,21 @@ run("a low balance and the deduction behind it make one notification", OPEN, asy
   assert.equal(w.net.pushes.length, 1);
   assert.match(p.read(w.net.pushes[0]).body, /^110\.00 TL taken off\. 390\.00 TL left/);
 });
+
+run("with several meters a notification names its meter and opens it, and doesn't replace another's", OPEN, async (w) => {
+  const s = await person(w, "a@example.com", "00777777", 500);
+  w.net.balances["00888888"] = 500;
+  await w.call("PUT", "/app/meter", { session: s, body: { account: "00888888", mine: true, name: "Mum's flat" } });
+  const p = phone(FCM + "a1");
+  await turnOn(w, s, p);
+  Object.assign(w.net.balances, { "00777777": 100, "00888888": 100 });
+  await dueNow(w);
+  w.net.pushes.length = 0;
+  await w.tick("2027-01-04T17:00:00Z");
+  await w.tick("2027-01-04T17:05:00Z");
+  const { meters } = await w.call("GET", "/app/data", { session: s });
+  const got = w.net.pushes.map(p.read).sort((a, b) => a.title.localeCompare(b.title));
+  assert.deepEqual(got.map((m) => m.title), ["Meter ending 7777: Your electricity balance is low", "Mum's flat: Your electricity balance is low"]);
+  assert.deepEqual(got.map((m) => m.meter), meters.map((m) => m.id));
+  assert.equal(new Set(got.map((m) => m.tag)).size, 2);
+});

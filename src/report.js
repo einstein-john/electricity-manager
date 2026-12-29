@@ -60,6 +60,17 @@ export const deductionPush = (taken, balance) => ({
   tag: "deduction",
 });
 
+// For someone with several meters: says which one it's about. The push tag gets the meter's id, so one
+// meter's notification doesn't replace another's, and `meter` is what a tap on it opens.
+export function forMeter(r, meter) {
+  const name = meterName(meter);
+  return {
+    ...r, text: `${name}\n${r.text}`, subject: `${name}: ${r.subject}`,
+    ...(r.push ? { push: { ...r.push, title: `${name}: ${r.push.title}`, tag: `${r.push.tag}:${meter.id}`, meter: meter.id } } : {}),
+  };
+}
+const meterName = (m) => m.name || `Meter ending ${m.account.slice(-4)}`;
+
 export function buildReport(reading, a, env, now = new Date()) {
   const tz = env.TIMEZONE || "Europe/Istanbul";
   const when = new Intl.DateTimeFormat("en-GB", {

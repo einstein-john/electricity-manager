@@ -67,22 +67,27 @@ export function SignIn({ onDone }) {
   );
 }
 
-// `current` is set when someone changes an existing number.
-export function MeterForm({ current, onDone, onCancel, onSignOut, onReport }) {
+// `another` is set when the person already follows a meter.
+export function MeterForm({ another, onDone, onCancel, onSignOut, onReport }) {
   const [account, setAccount] = useState("");
+  const [name, setName] = useState("");
   const [mine, setMine] = useState(false);
   const { busy, error, run } = useAction();
-  const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "meter", { account, mine }); await onDone(); }); };
+  const save = (e) => { e.preventDefault(); run(async () => { const { meter } = await api("PUT", "meter", { account, mine, name }); await onDone(meter); }); };
   return (
     <main className="app gate">
       <Logo />
-      <h1>{current ? "Change electricity number" : "Add your electricity number"}</h1>
-      <p>{current
-        ? <>You're following <b>{current}</b>. Its history is kept in case you switch back.</>
+      <h1>{another ? "Add another meter" : "Add your electricity number"}</h1>
+      <p>{another
+        ? "You'll get its alerts too, and can switch between your meters at the top of each screen."
         : "It's your Kıb-Tek account number, the one you use to top up or pay your bill. Prepaid and postpaid both work."}</p>
       <form onSubmit={save}>
         <label htmlFor="account">Electricity number</label>
         <input id="account" className="field" inputMode="numeric" autoComplete="off" maxLength={14} required autoFocus value={account} onChange={(e) => setAccount(e.target.value.replace(/[^\d ]/g, ""))} />
+        {another && <>
+          <label className="next" htmlFor="meter-name">Name <span className="opt">(optional)</span></label>
+          <input id="meter-name" className="field" autoComplete="off" maxLength={30} placeholder="Mum's flat" value={name} onChange={(e) => setName(e.target.value)} />
+        </>}
         <label className="check"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>This is my meter, or its owner said I can follow it.</span></label>
         {error && <p className="form-err" role="alert">{error}</p>}
         <button className="primary" disabled={busy || !mine || account.replace(/\D/g, "").length < 4}>{busy ? "Checking with Kıb-Tek…" : "Save"}</button>

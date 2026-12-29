@@ -1,15 +1,16 @@
 // Reads one meter, stores the reading and sends whatever is due.
 import { fetchAccount } from "./kibtek.js";
-import { analyse, buildReport, deductionPush, KEEP_HOURS, takenOff } from "./report.js";
+import { analyse, buildReport, deductionPush, forMeter, KEEP_HOURS, takenOff } from "./report.js";
 import { notify } from "./notify.js";
 import { sendPush } from "./push.js";
 import { botFor } from "./telegram.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
-import { activeMeter, addReading, claimDue, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
+import { addReading, claimDue, getPostpaid, getReadings, nextHour, saveStatus, scheduleNext, usersById } from "./store.js";
 
 // Cloudflare's free plan allows 50 outside requests per run. A meter needs 2, up to 6 with
 // retries, plus one message (two for the owner) and up to 5 devices to notify (MAX_DEVICES), so
-// 4 meters every 5 minutes (48 an hour) always fits.
+// 4 meters every 5 minutes (48 an hour) always fits. That needs the owner to have only one meter in
+// a run, which claimDue sees to.
 export const BATCH = 4;
 const RETRY = 20 * 60e3;
 
@@ -36,7 +37,7 @@ async function readMeter(env, user, meter, now) {
   } catch (e) {
     const tell = user.is_owner && (reportDue || st.lastOk !== false);
     const report = { text: `❌ Electricity monitor could not read your account:\n${e.message}`, subject: "❌ Electricity monitor error", low: true };
-    const { sent } = tell ? await notify(env, user, report) : { sent: [] };
+    const { sent } = tell ? await notify(env, user, await named(env, meter, report)) : { sent: [] };
     await saveStatus(db, meter.id, {
       ...st, lastRunAt: iso, lastOk: false, lastError: e.message,
       ...(sent.length ? { lastSent: { at: iso, channels: sent, low: Boolean(st.lastLow), manual: false } } : {}),
@@ -60,12 +61,12 @@ async function readMeter(env, user, meter, now) {
   if (reportDue || alertDue) {
     const r = await report(env, meter, reading, now);
     if (alertDue && taken) r.push.detail = `${taken.toFixed(2)} TL taken off. ${r.push.detail}`;
-    ({ sent, errors } = await notify(env, user, r, { push: alertDue, fallback: alertDue }));
+    ({ sent, errors } = await notify(env, user, await named(env, meter, r), { push: alertDue, fallback: alertDue }));
   }
   if (errors.length) console.error(errors.join("\n"));
   // A low-balance notification already covers it, and a second one wouldn't fit in the requests BATCH counts on.
   let told = sent.includes("push");
-  if (!alertDue && isDaytime(env, now)) told = !taken || (await tellDeduction(env, user, taken, reading.balance));
+  if (!alertDue && isDaytime(env, now)) told = !taken || (await tellDeduction(env, user, meter, taken, reading.balance));
   await saveStatus(db, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null, warningLimit: reading.warningLimit,
     // An alert that couldn't be sent stays unmarked, so the next reading tries again.
@@ -80,9 +81,9 @@ async function readMeter(env, user, meter, now) {
 
 // Only to the person's devices: Telegram and email would get one every day. False if every
 // device failed, so the next reading tries again; with no devices there's nothing to retry.
-async function tellDeduction(env, user, taken, balance) {
+async function tellDeduction(env, user, meter, taken, balance) {
   try {
-    const { sent, errors } = await sendPush(env, user, deductionPush(taken, balance));
+    const { sent, errors } = await sendPush(env, user, (await named(env, meter, { push: deductionPush(taken, balance) })).push);
     if (errors.length) console.error(errors.join("\n"));
     return sent > 0 || !errors.length;
   } catch (e) { console.error(e.message); return false; }
@@ -97,7 +98,7 @@ async function tellPostpaid(env, user, meter, reading, now) {
   const seen = st.alerted || [];
   const fresh = postpaidAlerts(a, now).filter((x) => !seen.includes(x.key));
   const r = buildPostpaidReport(reading, a, fresh, env, new Date(now));
-  const { sent, errors } = fresh.length ? await notify(env, user, r, { push: true, fallback: true }) : { sent: [], errors: [] };
+  const { sent, errors } = fresh.length ? await notify(env, user, await named(env, meter, r), { push: true, fallback: true }) : { sent: [], errors: [] };
   if (errors.length) console.error(errors.join("\n"));
   // Sent alerts stay marked while their reading is kept, even if Kıb-Tek hides the amount for a
   // while. Ones that couldn't be sent stay unmarked, so the next reading tries again.
@@ -111,10 +112,15 @@ async function tellPostpaid(env, user, meter, reading, now) {
 
 // For a postpaid account that was just added: what's already there shows in the app, so it isn't
 // also sent as news. That matters when someone switches back to an account with old bills.
-export async function skipOldAlerts(db, user, now) {
-  const meter = await activeMeter(db, user.id);
+export async function skipOldAlerts(db, meter, now) {
   const alerted = postpaidAlerts(analysePostpaid(await getPostpaid(db, meter.id), now), now).map((x) => x.key);
   await saveStatus(db, meter.id, { ...meter.status, alerted });
+}
+
+// Someone with one meter doesn't need to be told which one a message is about.
+async function named(env, meter, r) {
+  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM meters WHERE user_id = ? AND active = 1").bind(meter.user_id).first();
+  return n > 1 ? forMeter(r, meter) : r;
 }
 
 export const limitFor = (meter, reading) => meter.low_limit ?? reading.warningLimit;
@@ -133,7 +139,7 @@ async function report(env, meter, reading, now) {
 export async function sendReport(env, user, meter, now = Date.now()) {
   const reading = await fetchAccount(meter.account, { type: meter.type });
   const r = await report(env, meter, reading, now);
-  const { sent, errors } = await notify(env, user, r, { fallback: true });
+  const { sent, errors } = await notify(env, user, await named(env, meter, r), { fallback: true });
   if (sent.length) {
     const at = new Date(now).toISOString();
     await saveStatus(env.DB, meter.id, { ...meter.status, lastSent: { at, channels: sent, low: r.low, manual: true }, ...(r.low && meter.type !== "postpaid" ? { lastLowAlertAt: at } : {}) });
@@ -174,6 +180,15 @@ export function nextRead(env, meter, now) {
   let t = nextHour(now);
   for (let i = 0; i < 24 && localHour(env, t) % every !== 0; i++) t += 3600e3;
   return t;
+}
+
+// One line per meter for the app's list.
+export function summary(m) {
+  const limit = m.low_limit ?? m.status.warningLimit ?? null;
+  return {
+    id: m.id, account: m.account, type: m.type, name: m.name, amount: m.latest,
+    low: m.type !== "postpaid" && m.latest !== null && limit !== null && m.latest <= limit,
+  };
 }
 
 // What the app's screens need for one meter.
