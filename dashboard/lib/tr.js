@@ -208,8 +208,6 @@ export const TR = {
   "Has signed in": "Giriş yaptı",
   "Hasn't signed in yet. Tell them to open VoltWise and enter this email.": "Henüz giriş yapmadı. VoltWise'ı açıp bu e-postayı yazmasını söyleyin.",
 
-  "On. You also hear here when Kıb-Tek takes money off, from 9 AM": "Açık. Kıb-Tek para düştüğünde de saat 9'dan itibaren buradan haber alırsınız",
-
   // Several meters (meters.js, Alerts.js, account.js)
   "Meter:": "Sayaç:",
   "No amount": "Tutar yok",
@@ -237,6 +235,7 @@ export const TR = {
   // Notifications on this device (Alerts.js, push.js)
   "Notifications on this device": "Bu cihazdaki bildirimler",
   "On": "Açık",
+  "On. You also hear here when Kıb-Tek takes money off, from 9 AM": "Açık. Kıb-Tek bakiyenizden kesinti yaptığında da buradan haber alırsınız (saat 9'dan itibaren)",
   "Get alerts here too, as well as {where}": "Uyarıları {where} almanın yanı sıra burada da alın",
   "Couldn't check. Reload the page to try again": "Kontrol edilemedi. Yeniden denemek için sayfayı yenileyin",
   "Blocked. On a computer, click the icon to the left of the web address and allow notifications. On a phone, allow them in its settings. Then open VoltWise again": "Engellenmiş. Bilgisayarda web adresinin solundaki simgeye tıklayıp bildirimlere izin verin. Telefonda ayarlardan izin verin. Sonra VoltWise'ı yeniden açın",

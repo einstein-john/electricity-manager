@@ -188,8 +188,9 @@ run("money taken off overnight is told once, in the morning, on devices only", O
   assert.equal(await at("2027-01-04T13:00:00Z", 487.5), 4); // told already
   assert.equal(await at("2027-01-04T16:00:00Z", 900), 4); // a top-up isn't a deduction
   assert.equal(await at("2027-01-04T20:00:00Z", 880), 4); // 22:00: waits for the morning
+  await w.db.prepare("UPDATE users SET lang = 'tr'").run();
   assert.equal(await at("2027-01-05T07:00:00Z", 870), 6);
-  assert.equal(last(amounts).body, "30.00 TL taken off. 870.00 TL left.");
+  assert.equal(last(amounts).body, "30,00 TL kesildi. 870,00 TL kaldı.");
   assert.equal(w.net.emails.length, 0);
 });
 

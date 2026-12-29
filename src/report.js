@@ -57,7 +57,7 @@ export function takenOff(readings) {
 export const deductionPush = (taken, balance, t = translator()) => ({
   title: t("Kıb-Tek took money off your balance"),
   body: t("Tap to see how much, and what's left."),
-  detail: t("{taken} taken off. {left} left.", { taken: t.tl(taken), left: t.tl(balance) }),
+  detail: t("{amount} taken off. {left} left.", { amount: t.tl(taken), left: t.tl(balance) }),
   tag: "deduction",
 });
 

@@ -22,6 +22,10 @@ export const TR = {
   "Your electricity balance is low": "Elektrik bakiyeniz azaldı",
   "Time to top up. Tap to see your balance.": "Yükleme zamanı. Bakiyenizi görmek için dokunun.",
   "{amount} left. Your warning level is {limit}.": "{amount} kaldı. Uyarı sınırınız {limit}.",
+  "Kıb-Tek took money off your balance": "Kıb-Tek bakiyenizden kesinti yaptı",
+  "Tap to see how much, and what's left.": "Kesilen ve kalan tutarı görmek için dokunun.",
+  "{amount} taken off. {left} left.": "{amount} kesildi. {left} kaldı.",
+  "{amount} taken off.": "{amount} kesildi.",
   "Low balance: {amount} on electricity": "Düşük bakiye: elektrikte {amount} kaldı",
   "{amount} on electricity": "Elektrik bakiyesi {amount}",
   "{h} h": "{h} saat",
@@ -31,10 +35,6 @@ export const TR = {
   "Electricity monitor error": "Elektrik takibinde hata",
 
   "Meter ending {digits}": "Sonu {digits} olan sayaç",
-  "Kıb-Tek took money off your balance": "Kıb-Tek bakiyenizden para düştü",
-  "Tap to see how much, and what's left.": "Ne kadar düştüğünü ve ne kaldığını görmek için dokunun.",
-  "{taken} taken off. {left} left.": "{taken} düşüldü. {left} kaldı.",
-  "{amount} taken off.": "{amount} düşüldü.",
 
   // Postpaid (postpaid.js)
   "Electricity bill, {when}": "Elektrik faturası, {when}",
