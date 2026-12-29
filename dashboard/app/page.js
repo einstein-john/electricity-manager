@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { derive } from "../lib/derive.js";
+import { derive, months } from "../lib/derive.js";
 import Now from "./Now.js";
 import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
@@ -49,6 +49,7 @@ export default function Page() {
   };
 
   const d = useMemo(() => (data?.account ? derive(data, Date.now(), { payments: data.corrections?.payments || [], chargeAt: data.corrections?.chargeAt || [] }) : null), [data]);
+  const perMonth = useMemo(() => (data?.account && data.type !== "postpaid" ? months(data, Date.now(), { chargeAt: data.corrections?.chargeAt || [] }) : []), [data]);
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
@@ -78,7 +79,7 @@ export default function Page() {
         {!d && !error && <p className="updated">Loading…</p>}
         {d && tab === "now" && !postpaid && <Now d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
-        {d && tab === "history" && !postpaid && <History d={d} theme={theme} />}
+        {d && tab === "history" && !postpaid && <History d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
         {d && tab === "alerts" && <Alerts d={d} data={data} push={push} theme={theme} onChanged={load} onChangeMeter={() => setChanging(true)} onSignOut={signOut} onReport={report} />}
       </main>

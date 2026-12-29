@@ -41,7 +41,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
           : <Limit limit={d.limit} where={told} onSaved={onChanged} />}
         {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
         <Notifications push={push} where={where} postpaid={postpaid} />
-        <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
+        <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance or few days left"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
         <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid && (data.user.owner || tg.reports) ? "Daily at 9 AM, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
@@ -97,7 +97,7 @@ function Limit({ limit, where, onSaved }) {
   const { busy, error, setError, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")) }); await onSaved(); setValue(null); }); };
   if (value === null) {
-    return <Item icon={<Gauge />} title="Warning level" sub={`We tell you ${where} when the balance gets this low`}
+    return <Item icon={<Gauge />} title="Warning level" sub={`We tell you ${where} when the balance gets this low, and when about 3 days and 1 day are left`}
       right={<><span className="strong">{limit === null ? "–" : `${limit} TL`}</span><button className="link" onClick={() => setValue(String(limit ?? ""))}>Change</button></>} />;
   }
   return (

@@ -1,5 +1,5 @@
 // Everything that touches the database (D1). Meters, readings and the one-time move from KV.
-import { KEEP_HOURS } from "./report.js";
+import { KEEP_CHANGES_DAYS, KEEP_HOURS } from "./report.js";
 import { KEEP_DAYS } from "./postpaid.js";
 import { parse, lowerEmail } from "./util.js";
 
@@ -33,7 +33,16 @@ export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET n
 
 export const addReading = (db, meterId, t, reading, type = "prepaid") => (type === "postpaid" ? addPostpaid(db, meterId, t, reading) : db.batch([
   db.prepare("INSERT OR REPLACE INTO readings (meter_id, t, b, active) VALUES (?, ?, ?, ?)").bind(meterId, t, reading.balance, reading.active ? 1 : 0),
-  db.prepare("DELETE FROM readings WHERE meter_id = ? AND t < ?").bind(meterId, t - KEEP_HOURS * HOUR),
+  // After KEEP_HOURS a reading goes if the balance was the same before and after it. What's left is
+  // both ends of every change, about 3 a day, so usage can still be worked out exactly. It looks a
+  // week back, not at everything, because this runs with every reading.
+  db.prepare(
+    `DELETE FROM readings WHERE meter_id = ?1 AND t IN (
+       SELECT t FROM readings WHERE meter_id = ?1 AND t < ?4 UNION ALL
+       SELECT r.t FROM readings r WHERE r.meter_id = ?1 AND r.t >= ?2 AND r.t < ?3
+       AND r.b = (SELECT p.b FROM readings p WHERE p.meter_id = ?1 AND p.t < r.t ORDER BY p.t DESC LIMIT 1)
+       AND r.b = (SELECT n.b FROM readings n WHERE n.meter_id = ?1 AND n.t > r.t ORDER BY n.t LIMIT 1))`,
+  ).bind(meterId, t - (KEEP_HOURS + 7 * 24) * HOUR, t - KEEP_HOURS * HOUR, t - KEEP_CHANGES_DAYS * 24 * HOUR),
 ]));
 
 // Postpaid amounts change about once a month, so a reading is stored only when something changed.
@@ -55,6 +64,11 @@ export async function getPostpaid(db, meterId) {
 export async function getReadings(db, meterId, since = 0) {
   const { results } = await db.prepare("SELECT t, b FROM readings WHERE meter_id = ? AND t >= ? ORDER BY t").bind(meterId, since).all();
   return results;
+}
+
+export async function getChanges(db, meterId, before) {
+  const { results } = await db.prepare("SELECT t, b FROM readings WHERE meter_id = ? AND t < ? AND b IS NOT NULL ORDER BY t").bind(meterId, before).all();
+  return results.map((r) => [r.t, r.b]);
 }
 
 // Makes this number the person's active meter. A number they had before comes back with its history.

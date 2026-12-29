@@ -50,6 +50,34 @@ function explain(b, d, p) {
   return `You used ${tl(b.value)} TL, ${ratio > 1.15 ? "more than" : ratio < 0.85 ? "less than" : "about the same as"} your daily average.`;
 }
 
+// One bar per month, showing the average day so months of different length compare fairly.
+export function Months({ list }) {
+  const [picked, setPicked] = useState(null);
+  const max = Math.max(...list.map((m) => m.avg), 0.01);
+  const top = list.reduce((a, b) => (b.avg > a.avg ? b : a));
+  const m = list.find((x) => x.key === picked) || null;
+  const name = (x, month) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month, ...(month === "long" ? { year: "numeric" } : {}) }).format(x.t);
+  return (
+    <>
+      <div className="hx-chart">
+        {list.map((x) => (
+          <button key={x.key} className={`hx-day ${picked === x.key ? "on" : ""}`} aria-pressed={picked === x.key} aria-label={`${name(x, "long")}, ${tl(x.avg)} TL a day`} onClick={() => setPicked(picked === x.key ? null : x.key)}>
+            <span className="hx-plot">
+              <span className="hx-val">{list.length > 7 ? Math.round(x.avg) : tl(x.avg)}</span>
+              <span className={`hx-bar ${x === top ? "top" : ""}`} style={{ height: `${Math.max(2, (x.avg / max) * 82)}%` }} />
+            </span>
+            <span className="hx-lab">{name(x, list.length > 7 ? "narrow" : "short")}</span>
+          </button>
+        ))}
+      </div>
+      <div className="hx-key"><span><i className="top" />Highest month</span></div>
+      <div className="hx-detail" aria-live="polite">
+        <div>{m ? <><b>{name(m, "long")}</b><span>{`You used about ${tl(m.avg)} TL a day. That's ${tl(m.total)} TL over the ${plural(m.days, "day")} we could count.`}</span></> : <span>TL a day, on average. Tap a month to see more.</span>}</div>
+      </div>
+    </>
+  );
+}
+
 // Bars with the amount written on them, so there is no axis to read. A day we can't show is a
 // dashed outline, never a zero.
 function DayChart({ bars, picked, onPick, month }) {

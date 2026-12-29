@@ -126,7 +126,7 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .hx-day.on { background: var(--track); }
 .hx-plot { height: 170px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .hx-val { font-size: 14px; font-weight: 600; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
-.hx-bar { width: 72%; background: var(--bar); border-radius: 4px 4px 0 0; }
+.hx-bar { width: 72%; max-width: 64px; background: var(--bar); border-radius: 4px 4px 0 0; }
 .hx-bar.top, .hx-key .top { background: var(--accent); }
 .hx-gap { width: 72%; height: 40px; border: 1.5px dashed var(--soft); border-bottom: 0; border-radius: 4px 4px 0 0; }
 .hx-gap.wait { height: 14px; border-style: solid; border-color: var(--muted); }

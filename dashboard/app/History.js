@@ -4,14 +4,17 @@
 // ("you use about X a day"), then a chart, and everything detailed behind a tap.
 import { useMemo, useState } from "react";
 import { period, fmtWhen } from "../lib/derive.js";
-import { Days, More, Row, tl, r2, plural, lasts } from "./parts.js";
+import { Days, Months, More, Row, tl, r2, plural, lasts } from "./parts.js";
 
 
-export default function History({ d, theme }) {
+export default function History({ d, months, theme }) {
   const [range, setRange] = useState("week");
   const p = useMemo(() => period(d, range), [d, range]);
   const known = p.bars.filter((b) => b.value !== null);
   const knownDays = known.reduce((n, b) => n + b.covers, 0);
+  // Months only once there are two to compare.
+  const views = months.length > 1 ? ["week", "month", "year"] : ["week", "month"];
+  const year = range === "year" && months.length > 1;
   const [int, dec] = tl(p.avg).split(".");
   const bal = d.latest?.balance ?? null;
   const since = Date.now() - (range === "week" ? 7 : 30) * 24 * 3600e3;
@@ -24,12 +27,13 @@ export default function History({ d, theme }) {
     <>
       <div className="top"><h1>History</h1>{theme}</div>
       <div className="seg">
-        {["week", "month"].map((r) => (
-          <button key={r} className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)}>{r === "week" ? "Week" : "Month"}</button>
+        {views.map((r) => (
+          <button key={r} className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)}>{{ week: "Week", month: "Month", year: "Year" }[r]}</button>
         ))}
       </div>
 
-      <section className="balance hx-hero">
+      {year && <><h2>Each month</h2><Months list={months} /></>}
+      {!year && <><section className="balance hx-hero">
         {known.length > 0 ? (
           <>
             <div className="label">You use about</div>
@@ -74,7 +78,7 @@ export default function History({ d, theme }) {
             <dt>Why lira</dt><dd>Kıb-Tek only shares the balance in TL, not the units of electricity.</dd>
           </dl>
         </More>
-      </div>
+      </div></>}
     </>
   );
 }
