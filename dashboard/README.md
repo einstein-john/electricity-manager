@@ -23,6 +23,17 @@ sign-in links).
 Kıb-Tek only exposes the balance in TL, so usage is shown as TL spent (balance drops
 between hourly readings); a rise in balance is recorded as a top-up.
 
+## Usage statistics (PostHog)
+
+Off until `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST` are set and the app is
+redeployed. It counts screens opened and actions that worked (signing in, saving a number, sending a
+report and so on), per browser and not per person. `lib/analytics.js` lists everything that may be
+sent; balances, electricity numbers, emails and what people type are never included. Click capture and
+screen recording are off, because the screens show those details.
+
+The browser sends straight to PostHog. Don't put PostHog behind a rewrite on this app's own
+address: rewrites pass cookies on, and the session cookie would go with them.
+
 ## Local
 
 ```bash

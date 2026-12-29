@@ -9,6 +9,7 @@ import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
 import { SignIn, MeterForm } from "./account.js";
 import { api } from "./api.js";
+import { trackScreen } from "./analytics.js";
 import { dropSubscription, usePush } from "./push.js";
 
 export default function Page() {
@@ -58,6 +59,9 @@ export default function Page() {
     await dropSubscription();
     setSignedOut(true); setData(null); setError(null); setChanging(false); setReporting(false); go("now");
   };
+
+  const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || changing ? "electricity-number" : tab;
+  useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (signedOut) return <SignIn onDone={load} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
