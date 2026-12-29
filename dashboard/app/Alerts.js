@@ -5,20 +5,23 @@ import { useEffect, useState } from "react";
 import { fmtWhen } from "../lib/derive.js";
 import { api } from "./api.js";
 import { useAction } from "./account.js";
-import { tl } from "./parts.js";
+import Telegram from "./Telegram.js";
+import { Item, tl } from "./parts.js";
 
 export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter, onSignOut, onReport }) {
   const [msg, setMsg] = useState(null);
   const send = useAction();
   const st = data.status || {};
   const postpaid = data.type === "postpaid";
-  const { telegram } = data.channels;
+  const tg = data.telegram || {}; // missing for a moment if the app is updated before the Worker
+  const telegram = data.channels.telegram && tg.state !== "broken";
   const where = telegram ? "on Telegram" : "by email";
   const told = push.state === "on" ? `${where} and with a notification` : where; // alerts go to both
   const sendNow = () => { setMsg(null); send.run(async () => {
     const j = await api("POST", "send", {});
     if (!j.sent?.length) throw new Error(j.errors?.[0] || "Nothing was sent");
-    setMsg(postpaid ? "Sent." : `Sent. Balance ${tl(j.balance)} TL.`);
+    const missed = telegram && !j.sent.includes("telegram") ? " It went by email, because Telegram didn't take it." : "";
+    setMsg((postpaid ? "Sent." : `Sent. Balance ${tl(j.balance)} TL.`) + missed);
     onChanged();
   }); };
 
@@ -36,9 +39,10 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
         {postpaid
           ? <Item icon={<Gauge />} title="What we tell you" sub={data.due === null ? `Power cuts, ${told}. Bills too, if Kıb-Tek shows an amount` : `New bills, payments, due dates and power cuts, ${told}`} />
           : <Limit limit={d.limit} where={told} onSaved={onChanged} />}
+        {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
         <Notifications push={push} where={where} />
         <Item icon={<Clock />} title="Last alert" sub={postpaid ? "Bill or meter change" : "Low balance"} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
-        <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid ? "Every 6 hours, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
+        <Item icon={<Clock />} title="Last report" sub={telegram && !postpaid && (data.user.owner || tg.reports) ? "Daily at 9 AM, or sent from here" : "Sent from here"} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
       <h2>Account</h2>
@@ -52,12 +56,6 @@ export default function Alerts({ d, data, push, theme, onChanged, onChangeMeter,
     </>
   );
 }
-
-const Item = ({ icon, title, sub, right }) => (
-  <div className="item"><span className="ic">{icon}</span>
-    <div className="grow"><div className="t">{title}</div>{sub && <div className="sub">{sub}</div>}</div>
-    <div className="right">{right}</div></div>
-);
 
 const PUSH_TEXT = {
   on: () => "On",

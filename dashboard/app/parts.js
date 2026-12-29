@@ -114,3 +114,10 @@ export function PayLink({ account, type }) {
     </form>
   );
 }
+
+// One row in a settings list.
+export const Item = ({ icon, title, sub, right }) => (
+  <div className="item"><span className="ic">{icon}</span>
+    <div className="grow"><div className="t">{title}</div>{sub && <div className="sub">{sub}</div>}</div>
+    <div className="right">{right}</div></div>
+);
