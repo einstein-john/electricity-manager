@@ -65,6 +65,7 @@ export default function Page() {
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
     try { localStorage.lang = lang(); } catch {} // for that page: it can't read the cookie
     const show = () => {
+      setReporting(false);
       const [h, inside] = (location.hash === "#alerts" ? "settings" : location.hash.slice(1)).split("/"); // Settings was called Alerts: old links still open it
       if (["now", "history", "settings"].includes(h)) { setTab(h); setPage(h === "settings" && PAGES.includes(inside) ? inside : null); }
     };
@@ -75,6 +76,9 @@ export default function Page() {
   // A page inside Settings is a step in the browser's history, so Back closes it. Tabs aren't.
   const openPage = (p) => { setPage(p); history.pushState({ inside: true }, "", `#settings/${p}`); window.scrollTo(0, 0); };
   const closePage = () => { if (history.state?.inside) history.back(); else go("settings"); };
+  // The bug report form is a step too, so Back closes it instead of leaving the app.
+  const openReport = () => { setReporting(true); history.pushState({ report: true }, ""); window.scrollTo(0, 0); };
+  const closeReport = () => { if (history.state?.report) history.back(); else setReporting(false); };
   const go = (t) => { setTab(t); setPage(null); history.replaceState(null, "", `#${t}`); window.scrollTo(0, 0); };
 
   const toggleTheme = () => {
@@ -112,10 +116,10 @@ export default function Page() {
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
   if (signedOut) return <SignIn onDone={load} deleted={deleted} />;
-  const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
+  const report = data?.feedback ? openReport : null; // null until GitHub is set up
   const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
   if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
-  if (reporting) return <Feedback onClose={() => setReporting(false)} />;
+  if (reporting) return <Feedback onClose={closeReport} />;
   if (data && (!data.account || adding)) {
     return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
       onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} />;

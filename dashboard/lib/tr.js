@@ -237,6 +237,7 @@ export const TR = {
   "New bills, payments, due dates and power cuts": "Yeni faturalar, ödemeler, son ödeme tarihleri ve kesintiler",
   "And again when about 3 days and 1 day are left": "Ayrıca yaklaşık 3 gün ve 1 gün kalınca",
   "For {name}, and again when about 3 days and 1 day are left": "{name} için, ayrıca yaklaşık 3 gün ve 1 gün kalınca",
+  "Back": "Geri",
   "Back to Settings": "Ayarlar'a dön",
   "Telegram and this device": "Telegram ve bu cihaz",
   "Email and this device": "E-posta ve bu cihaz",

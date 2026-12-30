@@ -6,6 +6,7 @@ import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
 import { useAction } from "./account.js";
 import { Tick, change } from "./motion.js";
+import { BackTop } from "./parts.js";
 import { rich } from "./rich.js";
 
 const kinds = () => ({
@@ -34,9 +35,11 @@ export default function Feedback({ onClose }) {
     );
   }
   return (
-    <main className="app gate">
-      <h1>{t("Help improve VoltWise")}</h1>
+    <main className="app gate sub-page">
+      <BackTop title={t("Help improve VoltWise")} label={t("Back")} onBack={onClose} />
       <form onSubmit={send}>
+        {/* First, because Send can be pressed without scrolling. */}
+        <p className="fb-note">{rich("<b>Anyone may be able to read this.</b> It goes on a public list on GitHub, without your name or email. Leave out your electricity number, address and other personal details.")}</p>
         <fieldset className="kinds">
           <legend className="sr-only">{t("What is it about?")}</legend>
           {Object.entries(kinds()).map(([id, v]) => (
@@ -46,12 +49,13 @@ export default function Feedback({ onClose }) {
         <label htmlFor="fb-title">{k.title}</label>
         <input id="fb-title" className="field" maxLength={100} minLength={3} required autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
         <label htmlFor="fb-details" className="next">{k.details} <span className="opt">{t("(optional)")}</span></label>
-        <textarea id="fb-details" className="field area" maxLength={3000} rows={6} value={details} onChange={(e) => setDetails(e.target.value)} />
-        <p className="fb-note">{rich("<b>Anyone may be able to read this.</b> It goes on a public list on GitHub, without your name or email. Leave out your electricity number, address and other personal details.")}</p>
+        <textarea id="fb-details" className="field area" maxLength={3000} rows={4} value={details} onChange={(e) => setDetails(e.target.value)} />
         {error && <p className="form-err" role="alert">{error}</p>}
-        <button className="primary" disabled={busy || title.trim().length < 3}>{busy ? t("Sending…") : t("Send")}</button>
+        <div className="actions">
+          <button type="button" className="primary quiet" onClick={onClose}>{t("Cancel")}</button>
+          <button className="primary" disabled={busy || title.trim().length < 3}>{busy ? t("Sending…") : t("Send")}</button>
+        </div>
       </form>
-      <div className="gate-links"><button onClick={onClose}>{t("Cancel")}</button></div>
     </main>
   );
 }
