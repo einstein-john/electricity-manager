@@ -8,7 +8,7 @@ import { useAction } from "./account.js";
 import { Item } from "./parts.js";
 import { rich } from "./rich.js";
 
-export default function Telegram({ tg, reportsOffered, onChanged }) {
+export default function Telegram({ tg, onChanged }) {
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState(false); // about to disconnect
   const { busy, error, setError, run } = useAction();
@@ -36,7 +36,6 @@ export default function Telegram({ tg, reportsOffered, onChanged }) {
       <Item icon={<Plane />} title="Telegram" sub={sub} right={right} />
       {adding && <AddBot busy={busy} onSave={(token) => change("PUT", { token })} onCancel={() => { setAdding(false); setError(null); }} />}
       {!adding && state === "waiting" && <PressStart tg={tg} busy={busy} run={run} onChanged={onChanged} onCancel={() => change("DELETE")} />}
-      {state === "on" && !adding && reportsOffered && <label className="check"><input type="checkbox" checked={tg.reports} disabled={busy} onChange={(e) => change("POST", { reports: e.target.checked })} /><span>{t("Also send me a daily report at 9 AM, without a sound.")}</span></label>}
       {error && <p className="form-err" role="alert">{error}</p>}
     </div>
   );

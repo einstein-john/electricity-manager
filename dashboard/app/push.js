@@ -81,7 +81,7 @@ export function usePush(key, email) {
     let answer;
     try { answer = await askPermission(() => setQuiet(true)); } finally { setQuiet(false); }
     if (answer === "denied") return setState("blocked");
-    if (answer !== "granted") throw new Error(t("Your browser didn't get an Allow. Tap Turn on again and choose Allow, or allow notifications under the icon to the left of the web address."));
+    if (answer !== "granted") throw new Error(t("Your browser didn't get an Allow. Turn This device on again and choose Allow, or allow notifications under the icon to the left of the web address."));
     let sub;
     try {
       await navigator.serviceWorker.register("/sw.js");

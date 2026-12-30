@@ -2,7 +2,7 @@
 
 Next.js dashboard for the electricity Worker, built from the VoltWise designs in UX Pilot:
 **Now** (balance, how long it lasts, yesterday, last 7 days), **History** (daily average, a bar per
-day for the week or month, and the money details behind a tap) and **Alerts** (send a report now, warning level, electricity number, sign out, and the owner's guest list).
+day for the week or month, and the money details behind a tap) and **Settings** (notifications, reports and the account, with the owner's guest list).
 
 It never contacts Kıb-Tek itself. The browser talks to this app's `/api/*` routes, and those call the
 Worker's `/app/*` API with the service token, which stays on the server. Answers are private to the

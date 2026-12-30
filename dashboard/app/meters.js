@@ -1,6 +1,6 @@
 "use client";
 
-// Following several meters: the picker above each tab, and the list under Alerts.
+// Following several meters: the picker above each tab, and the list under Settings.
 import { useState } from "react";
 import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
@@ -50,21 +50,18 @@ export function MeterPicker({ data, loading, onPick }) {
   );
 }
 
-// Under Alerts: name, remove and add.
+// Rows in the Account list under Settings: name, remove and add.
 export function Meters({ data, icon, onChanged, onAdd }) {
   const [editing, setEditing] = useState(null); // a meter's id
   const meters = data.meters || [];
   return (
     <>
-      <h2>{meters.length > 1 ? t("Your meters") : t("Your meter")}</h2>
-      <div className="list">
-        {meters.map((m) => (editing === m.id
-          ? <EditMeter key={m.id} m={m} onChanged={onChanged} onClose={() => setEditing(null)} />
-          : <Item key={m.id} icon={icon} title={label(m)} sub={`${m.name ? `${m.account}, ` : ""}${m.type === "postpaid" ? t("postpaid") : t("prepaid")}`} right={<button className="link" aria-label={t("Edit {name}", { name: label(m) })} onClick={() => setEditing(m.id)}>{t("Edit")}</button>} />))}
-      </div>
+      {meters.map((m) => (editing === m.id
+        ? <EditMeter key={m.id} m={m} onChanged={onChanged} onClose={() => setEditing(null)} />
+        : <Item key={m.id} icon={icon} title={label(m)} sub={`${m.name ? `${m.account}, ` : ""}${m.type === "postpaid" ? t("postpaid") : t("prepaid")}`} right={<button className="link" aria-label={t("Edit {name}", { name: label(m) })} onClick={() => setEditing(m.id)}>{t("Edit")}</button>} />))}
       {meters.length < (data.maxMeters ?? 1)
-        ? <button className="link mp-add" onClick={onAdd}>{t("Add another meter")}</button>
-        : meters.length > 1 && <p className="fb-note">{t("You can follow up to {n} meters.", { n: data.maxMeters })}</p>}
+        ? <div className="under"><button className="link" onClick={onAdd}>{t("Add another meter")}</button></div>
+        : meters.length > 1 && <p className="under">{t("You can follow up to {n} meters.", { n: data.maxMeters })}</p>}
     </>
   );
 }

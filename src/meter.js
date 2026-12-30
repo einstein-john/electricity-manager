@@ -161,7 +161,7 @@ async function report(env, user, meter, reading, now, { usual, warn = null } = {
   return buildReport(reading, a, { ...env, LOW_BALANCE_TL: limitFor(meter, reading) }, new Date(now), t, warn);
 }
 
-// "Send report" in the app: reads the meter now and sends it, without adding to the history.
+// "Send a report now" in the app: reads the meter now and sends it, without adding to the history.
 export async function sendReport(env, user, meter, now = Date.now()) {
   const reading = await fetchAccount(meter.account, { type: meter.type });
   const r = await report(env, user, meter, reading, now);
