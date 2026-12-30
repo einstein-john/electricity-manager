@@ -42,7 +42,7 @@ export default function Page() {
       chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
-      const show = () => { setData(got); setLimit(null); setSignedOut(false); setError(null); };
+      const show = () => { setData(got); setLimit(null); setSignedOut(false); setDeleted(false); setError(null); };
       const from = where();
       if (from === "app") { if (typeof meter === "string") await change(show, "meter"); else show(); }
       else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
@@ -82,7 +82,10 @@ export default function Page() {
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <RefreshBtn loading={loading} failed={Boolean(error)} onClick={load} />;
 
-  const leave = () => { setLimit(null); chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
+  const leave = () => {
+    latest.current++; setLoading(false); // an answer still on its way belongs to who just left
+    setLimit(null); chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now");
+  };
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
