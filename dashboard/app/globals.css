@@ -189,7 +189,6 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .settings { --warn: #c93f0a; }
 [data-theme="dark"] .settings { --warn: var(--accent); }
 .settings h2 { margin: 52px 0 0; }
-.settings .top + h2 { margin-top: 28px; }
 .settings h2 + .list { margin-top: 18px; }
 .settings .lead { margin: 8px 0 18px; }
 .settings .item { padding: 20px 0; }

@@ -267,7 +267,6 @@ export const TR = {
   "{language}, also for your alerts and emails": "{language}, uyarılarınız ve e-postalarınız için de geçerli",
   "Help improve VoltWise": "VoltWise'ı geliştirmemize yardım edin",
   "Report a bug or request a feature": "Hata bildirin veya özellik isteyin",
-  "Write": "Yaz",
   "People": "Kişiler",
   "Only the people you add here can sign in. Each one follows their own meters, and you can't see each other's.": "Yalnızca buraya eklediğiniz kişiler giriş yapabilir. Herkes kendi sayaçlarını takip eder ve birbirinizinkini göremezsiniz.",
   "Add someone by email": "E-posta adresiyle birini ekleyin",

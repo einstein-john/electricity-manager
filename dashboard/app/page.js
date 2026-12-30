@@ -13,7 +13,7 @@ import Limit from "./Limit.js";
 import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { Opening, Tick, change, useFlash, where } from "./motion.js";
-import { trackScreen, useFlag } from "./analytics.js";
+import { trackScreen } from "./analytics.js";
 import { dropSubscription, forgetDevice, usePush } from "./push.js";
 
 export default function Page() {
@@ -92,7 +92,6 @@ export default function Page() {
   const perMonth = useMemo(() => (data?.account && data.type !== "postpaid" ? months(data, Date.now(), { chargeAt: data.corrections?.chargeAt || [] }) : []), [data]);
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
-  const pages = useFlag("settings-pages", data?.user);
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <RefreshBtn loading={loading} failed={Boolean(error)} onClick={load} />;
 
@@ -111,7 +110,7 @@ export default function Page() {
     await change(() => { setDeleted(true); leave(); }, "step");
   };
 
-  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : pages && tab === "settings" && page ? `settings-${page}` : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab === "settings" && page ? `settings-${page}` : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
@@ -130,12 +129,12 @@ export default function Page() {
       <main className="app">
         {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
         {!d && !error && <Opening />}
-        {d && !(pages && tab === "settings" && (!page || page === "account")) && <MeterPicker data={data} loading={loading} onPick={load} />}
+        {d && !(tab === "settings" && (!page || page === "account")) && <MeterPicker data={data} loading={loading} onPick={load} />}
         {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "settings" && <Settings key={data.meter} pages={pages} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
+        {d && tab === "settings" && <Settings key={data.meter} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />
