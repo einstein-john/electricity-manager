@@ -1,7 +1,7 @@
 "use client";
 
 // Settings tab: notifications, reports and the account.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fmtWhen } from "../lib/derive.js";
 import { LANGS, lang, num, t } from "../lib/i18n.js";
 import { api } from "./api.js";
@@ -10,7 +10,7 @@ import { Placeholder, Tick, useFlash } from "./motion.js";
 import Telegram from "./Telegram.js";
 import { Meters, meterName } from "./meters.js";
 import { other, otherName, switchLang } from "./Lang.js";
-import { Item, Switch, tl } from "./parts.js";
+import { BackTop, Item, Switch, tl } from "./parts.js";
 import { rich } from "./rich.js";
 
 // The pages Settings opens while `pages` (a PostHog flag, see analytics.js) is on. Without it everything
@@ -52,11 +52,9 @@ function OnePage(p) {
 }
 
 function SubPage({ title, onBack, children }) {
-  const heading = useRef(null);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []); // so a screen reader says where it is
   return (
     <div className="settings sub-page">
-      <div className="top"><button className="back" aria-label={t("Back to Settings")} onClick={onBack}><Back /></button><h1 ref={heading} tabIndex={-1}>{title}</h1></div>
+      <BackTop title={title} label={t("Back to Settings")} onBack={onBack} />
       {children}
     </div>
   );
@@ -263,7 +261,6 @@ const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden=
 const Phone = () => <S><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></S>;
 const Bell = () => <S><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></S>;
 const Page = () => <S><path d="M6 2h8l5 5v15H6z" /><path d="M9 12h7M9 16h7" /></S>;
-const Back = () => <S><path d="m15 6-6 6 6 6" /></S>;
 const Forward = () => <S width="22" height="22"><path d="m9 6 6 6-6 6" /></S>;
 const Calendar = () => <S><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></S>;
 const Clock = () => <S><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;

@@ -1,7 +1,7 @@
 "use client";
 
 // Pieces the Now and History tabs share.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { billedDay } from "../lib/derive.js";
 import { lang, locale, num, t } from "../lib/i18n.js";
 
@@ -147,6 +147,15 @@ export function PayLink({ account, type }) {
       <input type="hidden" name="sAccNo" value={account} />
       <button className="primary">{type === "postpaid" ? t("Pay on Kıb-Tek") : t("Top up on Kıb-Tek")}</button>
     </form>
+  );
+}
+
+// The top of a page that opens from another one: an arrow back and the title.
+export function BackTop({ title, label, onBack }) {
+  const heading = useRef(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []); // so a screen reader says where it is
+  return (
+    <div className="top"><button type="button" className="back" aria-label={label} onClick={onBack}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg></button><h1 ref={heading} tabIndex={-1}>{title}</h1></div>
   );
 }
 
