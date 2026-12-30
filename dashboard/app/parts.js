@@ -150,6 +150,11 @@ export function PayLink({ account, type }) {
   );
 }
 
+// On or off, changed at once.
+export const Switch = ({ label, on, disabled, onClick }) => (
+  <button type="button" className="switch" role="switch" aria-checked={Boolean(on)} aria-label={label} disabled={disabled} onClick={onClick}><i /></button>
+);
+
 // One row in a settings list.
 export const Item = ({ icon, title, sub, right }) => (
   <div className="item"><span className="ic">{icon}</span>

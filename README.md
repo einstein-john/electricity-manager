@@ -57,21 +57,21 @@ Warning limit: 400.00 TL
 - **Three focused views:**
   - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
   - **History** — Daily averages, weekly, monthly and yearly bar charts, top-ups, and expandable spending/payment breakdown.
-  - **Alerts** — On-demand report trigger, custom low-balance threshold with days-left warnings, per-device push notification controls, naming, adding and removing meters, in-app feedback form, and owner invite management.
+  - **Settings** — In three groups. *Notifications*: low-balance threshold with days-left warnings, this device's notifications, Telegram. *Reports*: send one now, daily report. *Account*: meters, language, feedback form, and owner invite management. Deleting the account comes last. It was called Alerts before, so `/#alerts` still opens it.
 - **Introduction before sign-in** — What the app does, the real Now screen with made-up numbers (`dashboard/lib/sample.js`) and a short privacy note. Keep that note (`dashboard/app/Intro.js`) true when what the app stores changes.
-- **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Alerts. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
+- **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Settings. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
 - **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
 
 ### Multi-Channel Alerts
 - **Native Web Push (Android, iOS 16.4+ Home Screen, Desktop)** — Implemented from scratch in `src/push.js` using Web Crypto (VAPID RFC 8292 + `aes128gcm` RFC 8188/8291) with auto-generated keys stored in D1. Supports up to 5 devices per person and hides TL amounts on the lock screen unless explicitly opted in.
 - **Email alerts via Resend** — Passwordless sign-in emails, low-balance/bill alerts, and on-demand reports.
-- **Your own Telegram bot** — Anyone can connect a bot under Alerts by pasting its BotFather token; pressing Start in the bot finds the chat ID. Alerts then come from that bot instead of by email, with email as the fallback if the bot stops working. A report every 6 hours is optional.
+- **Your own Telegram bot** — Anyone can connect a bot under Settings by pasting its BotFather token; pressing Start in the bot finds the chat ID. Alerts then come from that bot instead of by email, with email as the fallback if the bot stops working. A report every 6 hours is optional.
 - **Owner Telegram bot** — Scheduled report once a day (9 AM local by default), error notifications, and instant alerts when users submit bug reports or feature requests.
 
 ### Privacy & Security by Default
 - **Passwordless auth** — One-time magic links (protected against email-scanner pre-fetching via `/signin`) paired with a 6-digit code for iOS/Android Home Screen PWAs. Only SHA-256 hashes of tokens, codes, and 90-day `HttpOnly; Secure; SameSite=Strict` sessions are stored.
 - **Flexible access control** — Run in open signup (`SIGNUP = "open"`) or invite-only (`SIGNUP = "invite"`) mode with an owner-managed guest list.
-- **Account deletion** — Anyone but the owner can delete their account under Alerts (or before adding a number). `deleteUser` in `src/store.js` removes everything tied to them in one transaction; **a new table with people's data must be added there**. Only two anonymous traces stay, for the abuse limits: sign-in requests (IP address, cleared after a day) and feedback issue numbers. Cloudflare's own D1 backups (Time Travel) keep earlier states for a limited time.
+- **Account deletion** — Anyone but the owner can delete their account under Settings (or before adding a number), after confirming on a separate page. `deleteUser` in `src/store.js` removes everything tied to them in one transaction; **a new table with people's data must be added there**. Only two anonymous traces stay, for the abuse limits: sign-in requests (IP address, cleared after a day) and feedback issue numbers. Cloudflare's own D1 backups (Time Travel) keep earlier states for a limited time.
 - **Meter & feedback privacy** — Never displays Kıb-Tek customer names or addresses; caps meter lookups at 5/day per user; automatically redacts emails, account numbers, and phone/long numbers before turning in-app feedback into GitHub issues.
 
 ---
@@ -112,7 +112,7 @@ electricity-manager/
 │   ├── store.js            # D1 queries & one-time legacy KV migration
 │   └── util.js             # Crypto, hashing, validation, response helpers
 ├── dashboard/              # Next.js 15 PWA frontend (deployed on Vercel)
-│   ├── app/                # Pages, tabs (Now, History, Alerts, Feedback), /api/* BFF routes
+│   ├── app/                # Pages, tabs (Now, History, Settings, Feedback), /api/* BFF routes
 │   ├── lib/                # Client-side metric derivation, session cookies, Worker client
 │   └── public/             # Service Worker (sw.js), PWA icons, badge
 ├── migrations/             # Cloudflare D1 SQL schema migrations
@@ -143,7 +143,7 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 - **Zero setup:** On first use, the Worker generates an ECDSA P-256 VAPID key pair and stores it in D1's `meta` table.
 - **Warning:** Deleting the `vapid` row from `meta` invalidates all existing device subscriptions.
 - **Delivery policy:** Push notifications are sent only for actionable alerts (low balance, about 3 days left, about 1 day left, new bill, payment, due reminder, overdue, power cut/restore) and when Kıb-Tek takes money off a prepaid balance—never for the routine daily report. Deductions land overnight, so they're announced at the first reading from `REPORT_HOUR` (9 AM) and never after 10 PM, unless they also bring a low-balance alert, which goes out at once and mentions them. Signing out removes the device's subscription. Adding a 6th device replaces the least-recently-seen device.
-- **iOS / iPadOS:** Requires iOS 16.4+ and adding VoltWise to the Home Screen (step-by-step guidance is built into the Alerts tab).
+- **iOS / iPadOS:** Requires iOS 16.4+ and adding VoltWise to the Home Screen (step-by-step guidance is built into the Settings tab).
 
 ### Personal Telegram Bots
 - A bot's username can't send messages, so people paste its token. It's stored encrypted (AES-GCM) with a key made from `TRIGGER_TOKEN` and never returned by the API. **Changing `TRIGGER_TOKEN` makes saved tokens unreadable**: alerts fall back to email and people have to set their bot up again.
@@ -264,12 +264,12 @@ VoltWise is designed as a single shared instance: pushing to `main` deploys the 
 
 | Variable | Default | Description |
 |---|---|---|
-| `SIGNUP` | `"open"` | `"open"` (anyone can sign up) or `"invite"` (only emails added by the owner under Alerts → People) |
+| `SIGNUP` | `"open"` | `"open"` (anyone can sign up) or `"invite"` (only emails added by the owner under Settings → People) |
 | `TIMEZONE` | `"Europe/Athens"` | Local timezone for Northern Cyprus (`UTC+2` winter / `UTC+3` summer) |
 | `LOW_BALANCE_TL` | `"200"` | Initial owner warning threshold (TL) on first migration; all users customize theirs in-app |
 | `REPORT_HOUR` | `"9"` | Local hour of the daily Telegram report (Kıb-Tek posts its update overnight) |
 | `READ_EVERY_HOURS` | `"3"` | How often prepaid meters are read (local 00/03/06/09 …); postpaid stays hourly |
-| `REPORT_COOLDOWN_SECONDS` | `"300"` | Minimum seconds between manual "Send report" requests |
+| `REPORT_COOLDOWN_SECONDS` | `"300"` | Minimum seconds between manual "Send a report now" requests |
 | `PUSH_CONTACT` | Repo URL | `mailto:` or `https:` contact URI required by Web Push services (VAPID `sub`) |
 
 ### Dashboard Environment Variables (Vercel / `dashboard/.env.local`)

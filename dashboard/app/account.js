@@ -125,6 +125,7 @@ export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onRe
 }
 
 export function DeleteAccount({ user, onDelete, onCancel }) {
+  const [sure, setSure] = useState(false);
   const { busy, error, run } = useAction();
   return (
     <main className="app gate">
@@ -132,8 +133,9 @@ export function DeleteAccount({ user, onDelete, onCancel }) {
       <p>{rich("This deletes the account for <b>{email}</b>: your electricity numbers, their history and your alert settings. It can't be undone.", { email: user?.email })}</p>
       <p>{t("You'll be signed out on every device and alerts will stop. Bug reports and requests you sent stay on GitHub, without your name or email.")}</p>
       {user?.inviteOnly && <p>{t("To come back you'd need a new invitation.")}</p>}
+      <label className="check"><input type="checkbox" checked={sure} disabled={busy} onChange={(e) => setSure(e.target.checked)} /><span>{t("I understand that my account and its history will be gone for good.")}</span></label>
       {error && <p className="form-err" role="alert">{error}</p>}
-      <button className="primary danger" disabled={busy} onClick={() => run(onDelete)}>{busy ? t("Deleting…") : t("Delete my account")}</button>
+      <button className="primary danger" disabled={busy || !sure} onClick={() => run(onDelete)}>{busy ? t("Deleting…") : t("Delete my account")}</button>
       <div className="gate-links"><button disabled={busy} onClick={onCancel}>{t("Keep my account")}</button></div>
     </main>
   );

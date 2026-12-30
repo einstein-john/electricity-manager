@@ -6,7 +6,7 @@ import { lang, t } from "../lib/i18n.js";
 import Now from "./Now.js";
 import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
-import Alerts from "./Alerts.js";
+import Settings from "./Settings.js";
 import Feedback from "./Feedback.js";
 import { DeleteAccount, SignIn, MeterForm } from "./account.js";
 import Limit from "./Limit.js";
@@ -63,8 +63,8 @@ export default function Page() {
     // Shows its own page when Vercel has paused the app and nothing can be loaded (public/sw.js).
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
     try { localStorage.lang = lang(); } catch {} // for that page: it can't read the cookie
-    const h = location.hash.slice(1);
-    if (["now", "history", "alerts"].includes(h)) setTab(h);
+    const h = location.hash === "#alerts" ? "settings" : location.hash.slice(1); // Settings was called Alerts: old links still open it
+    if (["now", "history", "settings"].includes(h)) setTab(h);
   }, [load]);
   const go = (t) => { setTab(t); history.replaceState(null, "", `#${t}`); window.scrollTo(0, 0); };
 
@@ -121,12 +121,12 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
+        {d && tab === "settings" && <Settings key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />
         <NavBtn id="history" tab={tab} setTab={go} label={t("History")} icon={<Bars />} />
-        <NavBtn id="alerts" tab={tab} setTab={go} label={t("Alerts")} icon={<Bell />} />
+        <NavBtn id="settings" tab={tab} setTab={go} label={t("Settings")} icon={<Gear />} />
       </div></nav>
     </>
   );
@@ -150,7 +150,7 @@ function ThemeBtn({ dark, onClick }) {
 const S = (p) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p} />;
 const Bolt = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>;
 const Bars = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="10" width="4" height="10" rx="1.5" /><rect x="10" y="5" width="4" height="15" rx="1.5" /><rect x="16" y="8" width="4" height="12" rx="1.5" /></svg>;
-const Bell = () => <S width="26" height="26"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></S>;
+const Gear = () => <S width="26" height="26"><circle cx="12" cy="12" r="3" /><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.6a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.6a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z" /></S>;
 const Refresh = () => <S><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5" /><path d="M3 21v-5h5" /></S>;
 const Moon = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></svg>;
 const Sun = () => <S><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></S>;

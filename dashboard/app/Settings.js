@@ -1,6 +1,6 @@
 "use client";
 
-// Alerts tab: send a report now, and this person's settings.
+// Settings tab: notifications, reports and the account.
 import { useEffect, useState } from "react";
 import { fmtWhen } from "../lib/derive.js";
 import { LANGS, lang, num, t } from "../lib/i18n.js";
@@ -10,68 +10,101 @@ import { Placeholder, Tick, useFlash } from "./motion.js";
 import Telegram from "./Telegram.js";
 import { Meters, meterName } from "./meters.js";
 import { other, otherName, switchLang } from "./Lang.js";
-import { Item, tl } from "./parts.js";
+import { Item, Switch, tl } from "./parts.js";
 import { rich } from "./rich.js";
 
-export default function Alerts({ d, data, push, theme, onChanged, onAddMeter, onSignOut, onDelete, onReport }) {
-  const [msg, setMsg] = useState(null);
-  const send = useAction();
-  const [sent, flashSent] = useFlash();
+export default function Settings({ d, data, push, theme, onChanged, onAddMeter, onSignOut, onDelete, onReport }) {
   const language = useAction();
   const st = data.status || {};
   const postpaid = data.type === "postpaid";
   const tg = data.telegram || {}; // missing for a moment if the app is updated before the Worker
   const telegram = data.channels.telegram && tg.state !== "broken";
-  const where = telegram ? t("on Telegram") : t("by email");
-  const told = push.state === "on" ? t("{where} and with a notification", { where }) : where; // alerts go to both
+  const device = push.state === "on"; // alerts go there as well
   const name = data.meters?.length > 1 ? meterName(data) : null; // null when there's only one
-  const sendNow = () => { setMsg(null); send.run(async () => {
-    const j = await api("POST", "send", { meter: data.meter });
-    if (!j.sent?.length) throw new Error(t(j.errors?.[0] || "Nothing was sent"));
-    const missed = telegram && !j.sent.includes("telegram") ? ` ${t("It went by email, because Telegram didn't take it.")}` : "";
-    setMsg((postpaid ? t("Sent.") : t("Sent. Balance {amount} TL.", { amount: tl(j.balance) })) + missed);
-    flashSent();
-    onChanged();
-  }); };
 
   return (
-    <>
-      <div className="top"><h1>{t("Alerts")}</h1>{theme}</div>
-      <div className="send-wrap">
-        <button className={`send ${sent ? "done" : ""}`} onClick={sendNow} disabled={send.busy}>
-          {sent ? <Tick size={56} /> : <BellFill />}<span>{send.busy ? t("Sending…") : sent ? t("Sent") : t("Send report")}</span>
-        </button>
-      </div>
-      <p className={`hint ${send.error ? "err" : ""}`} aria-live="polite">{send.error || msg || (name ? t("Tap to get a report for {name} now {where}.", { name, where }) : t("Tap to get a report now {where}.", { where }))}</p>
+    <div className="settings">
+      <div className="top"><h1>{t("Settings")}</h1>{theme}</div>
 
-      <div className="list" style={{ marginTop: 40 }}>
+      <h2>{t("Notifications")}</h2>
+      <p className="lead">{telegram
+        ? device ? t("Alerts come on Telegram and on this device.") : t("Alerts come on Telegram.")
+        : device ? t("Alerts come by email and on this device.") : t("Alerts come by email.")}</p>
+      <div className="list">
         {postpaid
-          ? <Item icon={<Gauge />} title={t("What we tell you")} sub={data.due === null ? t("Power cuts, {told}. Bills too, if Kıb-Tek shows an amount", { told }) : t("New bills, payments, due dates and power cuts, {told}", { told })} />
-          : <Limit limit={d.limit} meter={data.meter} name={name} where={told} onSaved={onChanged} />}
-        {tg.state && <Telegram tg={tg} reportsOffered={!postpaid && !data.user.owner} onChanged={onChanged} />}
-        <Notifications push={push} where={where} postpaid={postpaid} />
+          ? <Item icon={<Gauge />} title={t("What we tell you")} sub={data.due === null ? t("Power cuts. Bills too, if Kıb-Tek shows an amount") : t("New bills, payments, due dates and power cuts")} />
+          : <Limit limit={d.limit} meter={data.meter} name={name} onSaved={onChanged} />}
+        <Notifications push={push} postpaid={postpaid} />
+        {tg.state && <Telegram tg={tg} onChanged={onChanged} />}
         <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance or few days left")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
-        <Item icon={<Clock />} title={t("Last report")} sub={telegram && !postpaid && (data.user.owner || tg.reports) ? t("Daily at 9 AM, or sent from here") : t("Sent from here")} right={fmtWhen(st.lastSent?.at, d.tz)} />
       </div>
 
-      <Meters data={data} icon={<Meter />} onChanged={onChanged} onAdd={onAddMeter} />
+      <h2>{t("Reports")}</h2>
+      <SendReport data={data} telegram={telegram} name={name} postpaid={postpaid} onSent={onChanged} />
+      <div className="list">
+        {!postpaid && tg.state && <DailyReport tg={tg} owner={data.user.owner} telegram={telegram} onChanged={onChanged} />}
+        <Item icon={<Clock />} title={t("Last report")} right={fmtWhen(st.lastSent?.at, d.tz)} />
+      </div>
 
       <h2>{t("Account")}</h2>
       <div className="list">
         <Item icon={<Person />} title={t("Signed in")} sub={data.user.email} right={<button className="link" onClick={onSignOut}>{t("Sign out")}</button>} />
+        <Meters data={data} icon={<Meter />} onChanged={onChanged} onAdd={onAddMeter} />
         <Item icon={<Globe />} title={t("Language")} sub={language.error || t("{language}, also for your alerts and emails", { language: LANGS[lang()] })} right={<button className="link" lang={other()} disabled={language.busy} onClick={() => language.run(switchLang)}>{otherName()}</button>} />
         {onReport && <Item icon={<Bubble />} title={t("Help improve VoltWise")} sub={t("Report a bug or request a feature")} right={<button className="link" onClick={onReport}>{t("Write")}</button>} />}
-        {onDelete && <Item icon={<Bin />} title={t("Delete account")} sub={t("Removes your account and its history for good")} right={<button className="link" onClick={onDelete}>{t("Delete")}</button>} />}
       </div>
 
       {data.user.owner && data.user.inviteOnly && <Guests />}
+
+      {/* Always last, away from the everyday settings. It opens a page that asks again. */}
+      {onDelete && <div className="list delete"><Item icon={<Bin />} title={t("Delete account")} sub={t("Removes your account and its history for good")} right={<button className="link" onClick={onDelete}>{t("Delete")}</button>} /></div>}
+    </div>
+  );
+}
+
+function SendReport({ data, telegram, name, postpaid, onSent }) {
+  const [msg, setMsg] = useState(null);
+  const [sent, flashSent] = useFlash();
+  const { busy, error, run } = useAction();
+  const send = () => { setMsg(null); run(async () => {
+    const j = await api("POST", "send", { meter: data.meter });
+    if (!j.sent?.length) throw new Error(t(j.errors?.[0] || "Nothing was sent"));
+    const how = j.sent.includes("telegram") ? t("Sent on Telegram.") : t("Sent by email.");
+    const balance = postpaid ? "" : ` ${t("Balance {amount} TL.", { amount: tl(j.balance) })}`;
+    const missed = telegram && !j.sent.includes("telegram") ? ` ${t("Telegram didn't take it.")}` : "";
+    setMsg(how + balance + missed);
+    flashSent();
+    onSent();
+  }); };
+  const about = postpaid
+    ? name ? t("What you owe and the meter's state for {name}, whenever you ask.", { name }) : t("What you owe and your meter's state, whenever you ask.")
+    : name ? t("The balance and recent use for {name}, whenever you ask.", { name }) : t("Your balance and recent use, whenever you ask.");
+  return (
+    <>
+      <p className="lead" aria-live="polite">{msg || about}</p>
+      <button className="primary report" onClick={send} disabled={busy}>{busy ? t("Sending…") : sent ? <span className="sent"><Tick size={24} />{t("Sent")}</span> : t("Send a report now")}</button>
+      {error && <p className="form-err" role="alert">{error}</p>}
     </>
   );
 }
 
+// Comes by Telegram only. The owner always gets it; everyone else chooses, once their own bot is connected.
+function DailyReport({ tg, owner, telegram, onChanged }) {
+  const { busy, error, run } = useAction();
+  const ready = owner ? telegram : tg.state === "on";
+  const choose = () => run(async () => { await api("POST", "telegram", { reports: !tg.reports }); await onChanged(); });
+  return (
+    <div className="push">
+      <Item icon={<Calendar />} title={t("Daily report")} sub={ready ? t("On Telegram at 9 AM, without a sound") : t("Comes by Telegram. Set that up first, under Notifications")}
+        right={!ready ? null : owner ? t("On") : <Switch label={t("Daily report")} on={tg.reports} disabled={busy} onClick={choose} />} />
+      {error && <p className="form-err" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 const PUSH_TEXT = {
-  on: (where, postpaid) => (postpaid ? t("On") : t("On. You also hear here when Kıb-Tek takes money off, from 9 AM")),
-  off: (where) => t("Get alerts here too, as well as {where}", { where }),
+  on: (postpaid) => (postpaid ? t("On") : t("You also hear when Kıb-Tek takes money off, from 9 AM")),
+  off: () => t("Get alerts here too"),
   error: () => t("Couldn't check. Reload the page to try again"),
   blocked: () => t("Blocked. On a computer, click the icon to the left of the web address and allow notifications. On a phone, allow them in its settings. Then open VoltWise again"),
   update: () => t("Your iPhone or iPad needs iOS 16.4 or later for this"),
@@ -80,37 +113,39 @@ const PUSH_TEXT = {
 };
 
 // Per device: each phone or computer is turned on and off by itself.
-function Notifications({ push, where, postpaid }) {
+function Notifications({ push, postpaid }) {
   const { busy, error, run } = useAction();
   const { state, amounts, quiet } = push;
   if (!state) return null;
+  const on = state === "on";
   return (
+    <>
     <div className="push">
-      <Item icon={<Phone />} title={t("Notifications on this device")} sub={PUSH_TEXT[state](where, postpaid)}
-        right={state === "on" ? <button className="link" disabled={busy} onClick={() => run(push.turnOff)}>{t("Turn off")}</button>
-          : state === "off" ? <button className="link" disabled={busy} onClick={() => run(push.turnOn)}>{busy ? (quiet ? t("Waiting…") : t("Turning on…")) : t("Turn on")}</button> : null} />
+      <Item icon={<Phone />} title={t("This device")} sub={busy && !on ? (quiet ? t("Waiting…") : t("Turning on…")) : PUSH_TEXT[state](postpaid)}
+        right={on || state === "off" ? <Switch label={t("Notifications on this device")} on={on} disabled={busy} onClick={() => run(on ? push.turnOff : push.turnOn)} /> : null} />
       {quiet && <p className="form-err" role="status">{rich("Your browser is waiting for your answer. If you don't see a question, click the bell in the address bar and choose <b>Allow</b>. No bell? Click the icon to the left of the web address and allow notifications there.")}</p>}
-      {state === "on" && <label className="check"><input type="checkbox" checked={amounts} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => push.showAmounts(on)); }} /><span>{t("Show amounts in TL. Anyone who sees your locked screen could read them.")}</span></label>}
       {state === "install" && (
         <ol className="steps">
           <li>{t("In Safari, tap the Share button. On newer iPhones it's behind the ••• button.")}</li>
           <li>{rich("Choose <b>Add to Home Screen</b>, then <b>Add</b>.")}</li>
           <li>{t("Open VoltWise from your Home Screen and sign in with the 6-digit code from the email.")}</li>
-          <li>{rich("Come back to Alerts and tap <b>Turn on</b>.")}</li>
+          <li>{rich("Come back to Settings and turn on <b>This device</b>.")}</li>
         </ol>
       )}
       {error && <p className="form-err" role="alert">{error}</p>}
     </div>
+    {on && <Item title={t("Show amounts in TL")} sub={t("Anyone who sees your locked screen could read them")} right={<Switch label={t("Show amounts in TL")} on={amounts} disabled={busy} onClick={() => run(() => push.showAmounts(!amounts))} />} />}
+    </>
   );
 }
 
-function Limit({ limit, meter, name, where, onSaved }) {
+function Limit({ limit, meter, name, onSaved }) {
   const [value, setValue] = useState(null); // null = not editing
   const [saved, flashSaved] = useFlash();
   const { busy, error, setError, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")), meter }); await onSaved(); setValue(null); flashSaved(); }); };
   if (value === null) {
-    return <Item icon={<Gauge />} title={t("Warning level")} sub={name ? t("We tell you {where} when the balance for {name} gets this low, and when about 3 days and 1 day are left", { name, where }) : t("We tell you {where} when the balance gets this low, and when about 3 days and 1 day are left", { where })}
+    return <Item icon={<Gauge />} title={t("Warning level")} sub={name ? t("For {name}, and again when about 3 days and 1 day are left", { name }) : t("And again when about 3 days and 1 day are left")}
       right={<><span className={`strong ${saved ? "slide" : ""}`}>{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
   }
   return (
@@ -160,9 +195,9 @@ function Guests() {
 }
 
 const S = (p) => <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p} />;
-const BellFill = () => <svg width="56" height="56" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.7A6 6 0 0 1 18 10c0 5 2.5 7 2.5 7H3.5S6 15 6 10a6 6 0 0 1 4.5-5.8v-.7A1.5 1.5 0 0 1 12 2Zm-2.2 17h4.4a2.2 2.2 0 0 1-4.4 0Z" /></svg>;
 const Gauge = () => <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="M12 13V7" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="14" r="2" fill="var(--bg)" /></svg>;
 const Phone = () => <S><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></S>;
+const Calendar = () => <S><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></S>;
 const Clock = () => <S><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
 const Meter = () => <S><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M13 11l-3 4h4l-3 3" /></S>;
 const Bubble = () => <S><path d="M21 12a8 8 0 0 1-8 8H4l2-3.5A8 8 0 1 1 21 12Z" /><path d="M9 10h8M9 14h5" /></S>;
