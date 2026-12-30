@@ -6,18 +6,19 @@ import { lang, t } from "../lib/i18n.js";
 import Now from "./Now.js";
 import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
-import Settings from "./Settings.js";
+import Settings, { PAGES } from "./Settings.js";
 import Feedback from "./Feedback.js";
 import { DeleteAccount, SignIn, MeterForm } from "./account.js";
 import Limit from "./Limit.js";
 import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { Opening, Tick, change, useFlash, where } from "./motion.js";
-import { trackScreen } from "./analytics.js";
+import { trackScreen, useFlag } from "./analytics.js";
 import { dropSubscription, forgetDevice, usePush } from "./push.js";
 
 export default function Page() {
   const [tab, setTab] = useState("now");
+  const [page, setPage] = useState(null); // the page open inside Settings
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [limit, setLimit] = useState(null); // "day" or "hosting" when the app can't load because of a hosting limit
@@ -63,10 +64,18 @@ export default function Page() {
     // Shows its own page when Vercel has paused the app and nothing can be loaded (public/sw.js).
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
     try { localStorage.lang = lang(); } catch {} // for that page: it can't read the cookie
-    const h = location.hash === "#alerts" ? "settings" : location.hash.slice(1); // Settings was called Alerts: old links still open it
-    if (["now", "history", "settings"].includes(h)) setTab(h);
+    const show = () => {
+      const [h, inside] = (location.hash === "#alerts" ? "settings" : location.hash.slice(1)).split("/"); // Settings was called Alerts: old links still open it
+      if (["now", "history", "settings"].includes(h)) { setTab(h); setPage(h === "settings" && PAGES.includes(inside) ? inside : null); }
+    };
+    show();
+    window.addEventListener("popstate", show); // the phone's or browser's own Back
+    return () => window.removeEventListener("popstate", show);
   }, [load]);
-  const go = (t) => { setTab(t); history.replaceState(null, "", `#${t}`); window.scrollTo(0, 0); };
+  // A page inside Settings is a step in the browser's history, so Back closes it. Tabs aren't.
+  const openPage = (p) => { setPage(p); history.pushState({ inside: true }, "", `#settings/${p}`); window.scrollTo(0, 0); };
+  const closePage = () => { if (history.state?.inside) history.back(); else go("settings"); };
+  const go = (t) => { setTab(t); setPage(null); history.replaceState(null, "", `#${t}`); window.scrollTo(0, 0); };
 
   const toggleTheme = () => {
     const next = !dark;
@@ -79,6 +88,7 @@ export default function Page() {
   const perMonth = useMemo(() => (data?.account && data.type !== "postpaid" ? months(data, Date.now(), { chargeAt: data.corrections?.chargeAt || [] }) : []), [data]);
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
+  const pages = useFlag("settings-pages", data?.user);
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <RefreshBtn loading={loading} failed={Boolean(error)} onClick={load} />;
 
@@ -97,7 +107,7 @@ export default function Page() {
     await change(() => { setDeleted(true); leave(); }, "step");
   };
 
-  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : pages && tab === "settings" && page ? `settings-${page}` : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
@@ -116,12 +126,12 @@ export default function Page() {
       <main className="app">
         {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
         {!d && !error && <Opening />}
-        {d && <MeterPicker data={data} loading={loading} onPick={load} />}
+        {d && !(pages && tab === "settings" && (!page || page === "account")) && <MeterPicker data={data} loading={loading} onPick={load} />}
         {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "settings" && <Settings key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
+        {d && tab === "settings" && <Settings key={data.meter} pages={pages} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />

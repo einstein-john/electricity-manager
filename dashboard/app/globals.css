@@ -192,6 +192,17 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .settings .under { margin: 0; padding: 8px 0 8px 46px; border-bottom: 1.5px solid var(--line); font-size: 16px; line-height: 1.45; color: var(--soft); }
 .settings .delete { margin-top: 64px; }
 .settings .delete :is(.ic, .t, .link) { color: var(--warn); }
+.settings .first { margin-top: 24px; }
+.settings .more { margin-top: 40px; }
+.entry { width: 100%; min-height: 84px; text-align: left; }
+.entry .t, .entry .sub { display: block; }
+.entry > svg { flex: none; color: var(--soft); }
+.entry:focus-visible, .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sub-page .top { justify-content: flex-start; gap: 8px; margin-left: -10px; }
+.sub-page .top h1 { font-size: 28px; outline: none; }
+.sub-page .top + .list { margin-top: 12px; }
+.sub-page .lead { margin-top: 12px; }
+.back { width: 44px; height: 44px; flex: none; display: grid; place-items: center; }
 .switch { position: relative; display: block; width: 54px; height: 44px; margin-left: auto; }
 .switch::before { content: ""; position: absolute; inset: 6px 0; border-radius: 16px; background: var(--muted); }
 .switch i { position: absolute; top: 9px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; }

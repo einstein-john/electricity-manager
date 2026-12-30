@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionFor, clean } from "./analytics.js";
+import { actionFor, clean, flagIn, flagRequest } from "./analytics.js";
 
 test("only listed properties leave the browser, and addresses lose their secrets", () => {
   const secret = "a".repeat(64);
@@ -35,4 +35,18 @@ test("a report that reached nobody, and calls that aren't actions, are not count
   assert.deepEqual(actionFor("POST", "telegram", {}, {}), { event: "telegram connected", details: {} });
   assert.equal(actionFor("PUT", "telegram", { token: "secret" }, {}), null);
   assert.equal(actionFor("PUT", "members", { email: "me@example.com" }, {}), null);
+});
+
+test("asking for flags sends no personal details", () => {
+  assert.deepEqual(flagRequest("phc_x", "d", true), { api_key: "phc_x", distinct_id: "d", person_properties: { owner: true } });
+  assert.deepEqual(flagRequest("phc_x", "d", undefined).person_properties, { owner: false });
+});
+
+test("a flag is on or off only when PostHog says so", () => {
+  assert.equal(flagIn({ flags: { a: { key: "a", enabled: true } } }, "a"), true);
+  assert.equal(flagIn({ flags: { a: { key: "a", enabled: false } } }, "a"), false);
+  assert.equal(flagIn({ flags: {} }, "a"), false); // not made yet, or removed
+  assert.equal(flagIn({ flags: {}, quotaLimited: ["feature_flags"] }, "a"), null);
+  assert.equal(flagIn({ flags: {}, errorsWhileComputingFlags: true }, "a"), null);
+  assert.equal(flagIn({}, "a"), null);
 });

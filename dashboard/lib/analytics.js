@@ -27,6 +27,17 @@ export function actionFor(method, path, sent, got) {
   return details && { event: action[0], details };
 }
 
+// Feature flags. PostHog is asked with this browser's anonymous number and whether it's the owner's,
+// so a flag can be on for the owner first (release condition: person property owner = true).
+export const flagRequest = (token, id, owner) => ({ api_key: token, distinct_id: id, person_properties: { owner: Boolean(owner) } });
+
+// true or false, or null when the answer doesn't say (over PostHog's limit, or it couldn't work the flag out).
+export function flagIn(answer, name) {
+  const flag = answer?.flags?.[name];
+  if (flag) return flag.enabled === true;
+  return !answer?.flags || answer.errorsWhileComputingFlags || answer.quotaLimited?.includes("feature_flags") ? null : false;
+}
+
 // PostHog's library adds dozens of properties by itself, some with the full web address, and
 // sign-in links carry a secret in theirs. Only what is listed here leaves the browser.
 const KEEP = new Set([
