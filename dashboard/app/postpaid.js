@@ -3,6 +3,7 @@
 // Screens for postpaid (billed) accounts. The Worker works out bills and payments; this only shows them.
 import { fmtWhen, ago } from "../lib/derive.js";
 import { locale, num, t } from "../lib/i18n.js";
+import { useCount } from "./motion.js";
 import { PayLink, Row, split, tl } from "./parts.js";
 
 const day = (iso, tz) => new Intl.DateTimeFormat(locale(), { timeZone: tz, day: "numeric", month: "short" }).format(new Date(iso));
@@ -11,7 +12,8 @@ export function PostpaidNow({ data, tz, theme, refresh }) {
   const { due, active, overdue, cutoffTl, billDays, open = [] } = data;
   const st = data.status || {};
   const unreachable = st.lastOk === false;
-  const [int, dec] = due === null ? [] : split(due);
+  const shown = useCount(due);
+  const [int, dec] = shown === null ? [] : split(shown);
 
   return (
     <>

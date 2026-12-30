@@ -20,6 +20,7 @@ export default function SignInLink() {
   // A refused link is finished; any other failure (no connection, say) can be tried again.
   const go = () => run(async () => {
     try { await api("POST", "verify", { token }); } catch (e) { if (e.status === 401) setToken(null); throw e; }
+    try { sessionStorage.arrived = "1"; } catch {} // the opening there continues from this page's logo
     location.replace("/");
   });
   return (

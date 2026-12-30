@@ -240,3 +240,101 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
   .welcome .wl-sample { grid-column: 2; grid-row: 1 / 3; margin-top: 0; position: sticky; top: 6vh; }
   .welcome .wl-about { grid-column: 1; }
 }
+
+/* Motion (motion.js says when). While the app works, a short line of current moves; Reduce Motion turns it all off. */
+.pin-logo { view-transition-name: bolt; }
+.opening:not(.arrived) .pin-logo { view-transition-name: spark; }
+main:not(:has(.opening)) + .nav button:first-child svg { view-transition-name: bolt; }
+.nav { view-transition-name: nav; }
+.opening { display: grid; justify-items: center; gap: 28px; padding-top: 28vh; color: var(--muted); font-size: 17px; }
+.opening p { margin: 0; }
+.pin-logo.mail > * { grid-area: 1 / 1; }
+.pin-logo.mail > :first-child, [data-leaving] .envelope { opacity: 0; }
+[data-leaving] .pin-logo.mail > :first-child { opacity: 1; }
+.big { font-variant-numeric: tabular-nums; }
+.fb-note:empty { margin: 0; }
+.sk { display: block; width: 40%; height: 16px; border-radius: 8px; background: var(--track); }
+.sk + .sk { margin-top: 12px; }
+.send { position: relative; }
+form:has(.form-err) .field.code { border-color: var(--accent); }
+::view-transition { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin svg { animation: none; opacity: .4; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opening p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .opening .pin-logo { scale: 1.3; }
+  .charge { animation: charge 1.2s cubic-bezier(.4,0,.2,1) infinite; }
+
+  /* Waiting: the line along a button, under a link, around the report button. It waits 0.2 s, so quick answers stay quiet. */
+  .primary[data-busy], .send[data-busy], .mp-list button[data-busy] { opacity: 1; }
+  .primary[data-busy], .link[data-busy], .gate-links [data-busy], .mp-list [data-busy] { position: relative; overflow: hidden; }
+  .link[data-busy], .gate-links [data-busy] { text-decoration-color: var(--line); }
+  [data-busy]:not(.send)::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 5px; border-radius: 3px; background: var(--accent); animation: run 1.15s cubic-bezier(.45,.1,.55,.9) .2s infinite backwards; }
+  .danger[data-busy]::after { background: #141414; }
+  .link[data-busy]::after, .gate-links [data-busy]::after { bottom: 7px; height: 3px; }
+  .send::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; border: 5px solid #fff; opacity: 0; transition: opacity .25s; }
+  .send[data-busy]::after { opacity: 1; border-color: transparent; background: conic-gradient(#fff 88deg, transparent 0) border-box; mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box; animation: spin 1.15s linear infinite; }
+  .send.done::after { opacity: 1; }
+  .send[data-busy] svg { transform-origin: 50% 10%; animation: ring .7s ease-in-out infinite; }
+  .sk { animation: breathe 1.3s ease-in-out infinite alternate; }
+
+  /* Answers */
+  .tick path { stroke-dasharray: 1; animation: draw .32s ease-out .1s backwards; }
+  .form-err { animation: unfold .24s ease-out; overflow: hidden; }
+  form:has(.form-err) .field.code { animation: shake .38s ease-out; }
+  .fill { transition: width .7s cubic-bezier(.2,.8,.2,1); }
+  .slide { animation: rise .36s cubic-bezier(.2,.8,.2,1); }
+  .arrives { animation: rise .42s cubic-bezier(.2,.8,.2,1); }
+  .added { animation: unfold .34s ease-out; overflow: hidden; }
+
+  /* From one screen to another */
+  @view-transition { navigation: auto; } /* from the emailed link's page into the app */
+  ::view-transition-old(root) { z-index: 1; animation: leave .22s ease-in both; }
+  ::view-transition-new(root) { animation: none; }
+  ::view-transition-group(bolt) { z-index: 1; }
+  ::view-transition-old(*), ::view-transition-new(*) { mix-blend-mode: normal; } /* the default lightens the logo to white over a white page */
+  [data-move="open"]::view-transition-group(bolt), [data-move="close"]::view-transition-group(bolt) { animation-duration: .7s; animation-timing-function: cubic-bezier(.55,0,.15,1); }
+  [data-move="open"]::view-transition-old(bolt) { animation: fade .12s linear .56s reverse both; }
+  [data-move="open"]::view-transition-new(bolt) { animation: fade .12s linear .56s both; }
+  [data-move="close"]::view-transition-old(bolt) { animation: fade .1s linear reverse both; }
+  [data-move="close"]::view-transition-new(bolt) { animation: fade .1s linear both; }
+  [data-move="open"]::view-transition-new(nav) { animation: up .42s cubic-bezier(.2,.8,.2,1) .15s backwards; }
+  [data-move="close"]::view-transition-old(nav) { animation: up .3s ease-in reverse both; }
+  ::view-transition-old(spark) { animation: burst .2s ease-in both; }
+  [data-move="open"] .app > *, [data-move="start"] .app:not(.gate) > * { animation: rise .42s cubic-bezier(.2,.8,.2,1) .2s backwards; }
+  [data-move="open"] .app > :nth-child(2), [data-move="start"] .app:not(.gate) > :nth-child(2) { animation-delay: .26s; }
+  [data-move="open"] .app > :nth-child(n+3), [data-move="start"] .app:not(.gate) > :nth-child(n+3) { animation-delay: .34s; }
+  [data-move="open"] .fill, [data-move="start"] .fill { transform-origin: 0 0; animation: grow .8s cubic-bezier(.2,.8,.2,1) .35s backwards; }
+  [data-move="step"] :is(.gate > :not(.pin-logo, .gate-top, .wl-start), .wl-start > :not(.gate-top), .gate-top .link) { --x: 28px; --y: 0; animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
+  [data-move="back"] :is(.gate > :not(.pin-logo, .gate-top, .wl-start), .wl-start > :not(.gate-top), .gate-top .link) { --x: -28px; --y: 0; animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
+  [data-move="close"] :is(.gate > :not(.pin-logo, .gate-top, .wl-start), .wl-start > :not(.gate-top), .gate-top .link) { --y: -14px; animation: rise .38s cubic-bezier(.2,.8,.2,1) .5s backwards; }
+  [data-move="sent"] .gate > * { animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
+  [data-move="meter"] .app > :not(.mp) { animation: rise .42s cubic-bezier(.2,.8,.2,1) backwards; }
+  [data-move="step"]::view-transition-old(root) { --x: -28px; --y: 0; }
+  [data-move="back"]::view-transition-old(root) { --x: 28px; --y: 0; }
+  [data-move="close"]::view-transition-old(root) { --y: 18px; }
+  [data-move="step"]::view-transition-old(bolt), [data-move="back"]::view-transition-old(bolt) { display: none; }
+  [data-move="step"]::view-transition-new(bolt), [data-move="back"]::view-transition-new(bolt) { animation: none; }
+  [data-move="step"] .mail { animation: flip .52s ease-out; }
+  [data-move="step"] .mail > :first-child { animation: before .52s step-end; }
+  [data-move="step"] .envelope { animation: after .52s step-end; }
+
+  @keyframes charge { 0% { clip-path: inset(100% 0 0 0); } 65%, 85% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
+  @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @keyframes ring { 25% { transform: rotate(9deg); } 75% { transform: rotate(-9deg); } }
+  @keyframes breathe { to { opacity: .4; } }
+  @keyframes draw { from { stroke-dashoffset: 1; } }
+  @keyframes shake { 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+  @keyframes unfold { from { max-height: 0; margin-top: 0; padding-block: 0; opacity: 0; } to { max-height: 140px; } }
+  @keyframes rise { from { opacity: 0; transform: translate(var(--x, 0), var(--y, 18px)); } }
+  @keyframes leave { to { opacity: 0; transform: translate(var(--x, 0), var(--y, -14px)); } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes up { from { transform: translateY(100%); } }
+  @keyframes grow { from { transform: scaleX(0); } }
+  @keyframes burst { to { opacity: 0; transform: scale(1.25); } }
+  @keyframes flip { 40% { transform: rotateY(90deg); } 75% { transform: translateY(-8px); } }
+  @keyframes before { 0% { opacity: 1; } 40%, 100% { opacity: 0; } }
+  @keyframes after { 0% { opacity: 0; } 40%, 100% { opacity: 1; } }
+}

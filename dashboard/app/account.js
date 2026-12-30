@@ -5,10 +5,16 @@ import { useState } from "react";
 import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
 import { About, Sample } from "./Intro.js";
+import { Slow, change, markBusy } from "./motion.js";
 import { other, otherName, switchLang } from "./Lang.js";
 import { rich } from "./rich.js";
 
-export const Logo = () => <div className="pin-logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg></div>;
+export const Logo = ({ mail }) => (
+  <div className={`pin-logo ${mail ? "mail" : ""}`}>
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
+    {mail && <svg className="envelope" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="m3.5 7 8.5 6.5L20.5 7" /></svg>}
+  </div>
+);
 
 // Runs an action with a busy flag and one message under the form.
 export function useAction() {
@@ -16,8 +22,9 @@ export function useAction() {
   const [error, setError] = useState(null);
   const run = async (fn) => {
     if (busy) return;
+    const free = markBusy(); // the line runs along the button that was pressed
     setBusy(true); setError(null);
-    try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); free(); }
   };
   return { busy, error, setError, run };
 }
@@ -28,7 +35,11 @@ export function SignIn({ onDone, deleted }) {
   const [code, setCode] = useState("");
   const { busy, error, setError, run } = useAction();
 
-  const ask = (e) => { e?.preventDefault(); run(async () => { setSent(await api("POST", "login", { email })); setCode(""); }); };
+  const ask = (e) => { e?.preventDefault(); run(async () => {
+    const got = await api("POST", "login", { email });
+    const show = () => { setSent(got); setCode(""); };
+    if (sent) show(); else await change(show, "step");
+  }); };
   const check = (e) => {
     e.preventDefault();
     run(async () => {
@@ -40,7 +51,7 @@ export function SignIn({ onDone, deleted }) {
   if (sent) {
     return (
       <main className="app gate">
-        <Logo />
+        <Logo mail />
         <h1>{t("Check your email")}</h1>
         <p>{sent.inviteOnly ? rich("If <b>{email}</b> has been invited, we've sent it a sign-in link and a code.", { email }) : rich("We've sent a sign-in link and a code to <b>{email}</b>.", { email })} {t("Tap the link, or type the code here.")}</p>
         <form onSubmit={check}>
@@ -51,7 +62,7 @@ export function SignIn({ onDone, deleted }) {
         </form>
         <div className="gate-links">
           <button onClick={ask} disabled={busy}>{t("Send a new email")}</button>
-          <button onClick={() => { setSent(null); setError(null); }}>{t("Use another address")}</button>
+          <button onClick={() => change(() => { setSent(null); setError(null); }, "back")}>{t("Use another address")}</button>
         </div>
       </main>
     );
@@ -101,6 +112,7 @@ export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onRe
         <label className="check"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>{t("This is my meter, or its owner said I can follow it.")}</span></label>
         {error && <p className="form-err" role="alert">{error}</p>}
         <button className="primary" disabled={busy || !mine || account.replace(/\D/g, "").length < 4}>{busy ? t("Checking with Kıb-Tek…") : t("Save")}</button>
+        <Slow busy={busy}>{t("Kıb-Tek is slow to answer. Still checking…")}</Slow>
       </form>
       <div className="gate-links">
         {onCancel && <button onClick={onCancel}>{t("Cancel")}</button>}

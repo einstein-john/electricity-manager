@@ -63,6 +63,7 @@ export const TR = {
   "Electricity number": "Hesap numarası",
   "This is my meter, or its owner said I can follow it.": "Bu sayaç benim ya da sahibi takip etmeme izin verdi.",
   "Checking with Kıb-Tek…": "Kıb-Tek'e soruluyor…",
+  "Kıb-Tek is slow to answer. Still checking…": "Kıb-Tek geç yanıt veriyor. Sorgu sürüyor…",
   "Report a problem": "Sorun bildir",
   "Sign out": "Çıkış yap",
 
@@ -219,6 +220,7 @@ export const TR = {
   "Send report": "Rapor gönder",
   "Tap to get a report now {where}.": "Şimdi {where} rapor almak için dokunun.",
   "Nothing was sent": "Hiçbir şey gönderilmedi",
+  "Sent": "Gönderildi",
   "Sent.": "Gönderildi.",
   "Sent. Balance {amount} TL.": "Gönderildi. Bakiye {amount} TL.",
   "It went by email, because Telegram didn't take it.": "Telegram kabul etmediği için e-postayla gitti.",

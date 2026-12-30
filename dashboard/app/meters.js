@@ -21,6 +21,7 @@ const amount = (m) => (m.amount === null ? t("No amount") : m.type === "postpaid
 // Only there for people with more than one meter.
 export function MeterPicker({ data, loading, onPick }) {
   const [open, setOpen] = useState(false);
+  const { run } = useAction();
   const meters = data.meters || []; // missing for a moment if the app is updated before the Worker
   const current = meters.find((m) => m.id === data.meter);
   if (meters.length < 2 || !current) return null;
@@ -36,7 +37,7 @@ export function MeterPicker({ data, loading, onPick }) {
         <ul id="mp-list" className="mp-list">
           {meters.map((m) => (
             <li key={m.id}>
-              <button aria-current={m === current ? "true" : undefined} disabled={loading} onClick={async () => { if (m !== current) await onPick(m.id); setOpen(false); }}>
+              <button aria-current={m === current ? "true" : undefined} disabled={loading} onClick={() => run(async () => { if (m !== current) await onPick(m.id); setOpen(false); })}>
                 <span className="grow"><b>{label(m)}</b>{m.name && <small>{m.account}</small>}</span>
                 <span className="mp-amount">{amount(m)}{m.low && <small className="mp-low">{t("Low")}</small>}</span>
                 <Tick on={m === current} />

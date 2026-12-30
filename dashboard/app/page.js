@@ -12,6 +12,7 @@ import { DeleteAccount, SignIn, MeterForm } from "./account.js";
 import Limit from "./Limit.js";
 import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
+import { Opening, Tick, change, useFlash, where } from "./motion.js";
 import { trackScreen } from "./analytics.js";
 import { dropSubscription, forgetDevice, usePush } from "./push.js";
 
@@ -41,12 +42,15 @@ export default function Page() {
       chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
-      setData(got); setLimit(null);
-      setSignedOut(false); setError(null);
+      const show = () => { setData(got); setLimit(null); setSignedOut(false); setError(null); };
+      const from = where();
+      if (from === "app") { if (typeof meter === "string") await change(show, "meter"); else show(); }
+      else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
     } catch (e) {
       if (run !== latest.current) return;
-      setLimit(e.limit || null);
-      if (e.status === 401) { setSignedOut(true); setData(null); setError(null); } else setError(e.message);
+      const out = e.status === 401, from = where();
+      const show = () => { setLimit(e.limit || null); if (out) { setSignedOut(true); setData(null); setError(null); } else setError(e.message); };
+      if (out || (e.limit && from === "opening")) await change(show, from === "app" ? "close" : "gate"); else show();
     }
     finally { if (run === latest.current) setLoading(false); }
   }, []);
@@ -76,28 +80,31 @@ export default function Page() {
   const push = usePush(data?.pushKey, data?.user?.email);
   const postpaid = data?.type === "postpaid";
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
-  const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label={t("Refresh")}><Refresh /></button>;
+  const refresh = <RefreshBtn loading={loading} failed={Boolean(error)} onClick={load} />;
 
-  const leave = () => { chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
+  const leave = () => { setLimit(null); chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
-    setLimit(null);
-    chosenMeter.set(null);
-    setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); go("now");
+    await change(() => { setDeleted(false); leave(); }, "close");
+  };
+  const deleteAccount = async () => {
+    try { await api("DELETE", "account"); } catch (e) { if (e.status === 401) { await change(leave, "step"); return; } throw e; }
+    await forgetDevice();
+    await change(() => { setDeleted(true); leave(); }, "step");
   };
 
-  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
-  if (signedOut) return <SignIn onDone={load} />;
+  if (signedOut) return <SignIn onDone={load} deleted={deleted} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
   if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || adding)) {
-    return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); setAdding(false); go("now"); }}
+    return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
       onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} />;
   }
 
@@ -105,7 +112,7 @@ export default function Page() {
     <>
       <main className="app">
         {error && <div className="err-box">{t("Couldn't load data: {error}", { error })}</div>}
-        {!d && !error && <p className="updated">{t("Loading…")}</p>}
+        {!d && !error && <Opening />}
         {d && <MeterPicker data={data} loading={loading} onPick={load} />}
         {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
@@ -124,6 +131,13 @@ export default function Page() {
 
 function NavBtn({ id, tab, setTab, label, icon }) {
   return <button className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{icon}<span>{label}</span></button>;
+}
+// Ends as a tick when the person asked for the refresh and it worked.
+function RefreshBtn({ loading, failed, onClick }) {
+  const asked = useRef(false);
+  const [done, flash] = useFlash(1500);
+  useEffect(() => { if (!loading && asked.current) { asked.current = false; if (!failed) flash(); } }, [loading]);
+  return <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={() => { asked.current = true; onClick(); }} aria-label={t("Refresh")}>{done && !loading ? <Tick size={24} /> : <Refresh />}</button>;
 }
 function ThemeBtn({ dark, onClick }) {
   return <button className="icon-btn" onClick={onClick} aria-label={t("Toggle dark mode")}>{dark ? <Sun /> : <Moon />}</button>;

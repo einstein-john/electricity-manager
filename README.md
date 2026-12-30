@@ -188,6 +188,13 @@ rich("<b>Time to top up.</b> The balance is low.")      // with tags (dashboard/
 
 Text without Turkish shows in English, and the tests list it.
 
+### Motion
+While the app works, a short line of current moves. `dashboard/app/motion.js` says when, and the end of `globals.css` holds the movement.
+
+- **Buttons:** anything run through `useAction` shows the line on the button that was pressed. New forms need nothing extra.
+- **Changing screens:** `await change(() => setX(…), "step")`. The kinds are listed above `change`. Browsers without view transitions change the screen at once.
+- **Reduce Motion:** with that device setting on, nothing moves. Keep new animations inside the same `prefers-reduced-motion` block.
+
 ---
 
 ## Local Development
