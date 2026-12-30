@@ -13,12 +13,10 @@ import { other, otherName, switchLang } from "./Lang.js";
 import { BackTop, Item, Switch, tl } from "./parts.js";
 import { rich } from "./rich.js";
 
-// The pages Settings opens while `pages` (a PostHog flag, see analytics.js) is on. Without it everything
-// is on one page. When the flag is on for everyone, drop OnePage, `pages` and the flag.
+// The pages Settings opens.
 export const PAGES = ["notifications", "reports", "account"];
 
-export default function Settings({ pages, page, onOpen, onBack, ...p }) {
-  if (!pages) return <OnePage {...p} />;
+export default function Settings({ page, onOpen, onBack, ...p }) {
   if (page === "notifications") return <SubPage title={t("Notifications")} onBack={onBack}><NotificationSettings {...p} /></SubPage>;
   if (page === "reports") return <SubPage title={t("Reports")} onBack={onBack}><ReportSettings {...p} /></SubPage>;
   if (page === "account") return <SubPage title={t("Account")} onBack={onBack}><AccountSettings {...p} /></SubPage>;
@@ -33,20 +31,6 @@ export default function Settings({ pages, page, onOpen, onBack, ...p }) {
         <Entry icon={<Person />} title={t("Account")} sub={t("Email, meters, language")} onClick={() => onOpen("account")} />
       </div>
       {p.onReport && <div className="list more"><Entry icon={<Bubble />} title={t("Help improve VoltWise")} sub={t("Report a bug or request a feature")} onClick={p.onReport} /></div>}
-    </div>
-  );
-}
-
-function OnePage(p) {
-  return (
-    <div className="settings">
-      <div className="top"><h1>{t("Settings")}</h1>{p.theme}</div>
-      <h2>{t("Notifications")}</h2>
-      <NotificationSettings {...p} />
-      <h2>{t("Reports")}</h2>
-      <ReportSettings {...p} />
-      <h2>{t("Account")}</h2>
-      <AccountSettings {...p} help />
     </div>
   );
 }
@@ -105,7 +89,7 @@ function ReportSettings({ d, data, push, onChanged }) {
   );
 }
 
-function AccountSettings({ data, help, onChanged, onAddMeter, onSignOut, onDelete, onReport }) {
+function AccountSettings({ data, onChanged, onAddMeter, onSignOut, onDelete }) {
   const language = useAction();
   return (
     <>
@@ -113,7 +97,6 @@ function AccountSettings({ data, help, onChanged, onAddMeter, onSignOut, onDelet
         <Item icon={<Person />} title={t("Signed in")} sub={data.user.email} right={<button className="link" onClick={onSignOut}>{t("Sign out")}</button>} />
         <Meters data={data} icon={<Meter />} onChanged={onChanged} onAdd={onAddMeter} />
         <Item icon={<Globe />} title={t("Language")} sub={language.error || t("{language}, also for your alerts and emails", { language: LANGS[lang()] })} right={<button className="link" lang={other()} disabled={language.busy} onClick={() => language.run(switchLang)}>{otherName()}</button>} />
-        {help && onReport && <Item icon={<Bubble />} title={t("Help improve VoltWise")} sub={t("Report a bug or request a feature")} right={<button className="link" onClick={onReport}>{t("Write")}</button>} />}
       </div>
 
       {data.user.owner && data.user.inviteOnly && <Guests />}

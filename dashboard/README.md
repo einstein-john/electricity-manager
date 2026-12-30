@@ -37,9 +37,7 @@ screen recording are off, because the screens show those details.
 number and `owner` (true or false), so in PostHog a flag can be released to the owner first (person
 property `owner` = true), then to a share of browsers. Without PostHog, flags are off.
 
-| Flag | On | Off, or not made in PostHog |
-|---|---|---|
-| `settings-pages` | Settings is a short list that opens Notifications, Reports and Account as their own pages | Everything on one Settings page |
+No screen uses a flag at the moment.
 
 Before deleting a flag in PostHog, take it out of the code: a missing flag counts as off.
 
