@@ -163,6 +163,14 @@ Cloudflare Workers' free plan allows 50 external subrequests per invocation. The
 
 ---
 
+### When a Hosting Limit Is Reached
+| Limit | What people see | When it ends |
+|---|---|---|
+| Cloudflare free plan: requests (error 1027) or database rows for the day | A "Back at 02:00" screen, in their own time. If the app was already open, it keeps the last numbers and says why they can't be refreshed | By itself, at midnight UTC |
+| Vercel plan: the whole app is paused (`DEPLOYMENT_DISABLED` or `DEPLOYMENT_PAUSED`) | A "VoltWise is paused" screen | When the owner resumes the project or upgrades; Vercel doesn't always resume it |
+
+While Vercel has the app paused it answers with its own error page, and only Enterprise plans can change that page. So `public/sw.js`, which stays on the device after a first visit, shows ours instead. **Someone who has never opened VoltWise in that browser still sees Vercel's page.** Its text is a copy of `app/Limit.js`, and a test keeps the two equal.
+
 ### Languages
 Text is written in English where it's used, and its Turkish is looked up by that English text:
 

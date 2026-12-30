@@ -9,7 +9,7 @@ import { pushDevice, vapid } from "./push.js";
 import { addMeter, followedMeters, MAX_METERS, saveLang } from "./store.js";
 import { botFor, describe, telegramSetup } from "./telegram.js";
 import { history, sendReport, skipOldAlerts, summary } from "./meter.js";
-import { fail, json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
+import { fail, isDailyLimit, json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
 
 const LOGIN_TTL = 15 * 60e3;
 const SESSION_TTL = 90 * 24 * 3600e3;
@@ -81,6 +81,7 @@ export async function app(request, env, path) {
       const out = await sendReport(env, user, meter);
       return json({ balance: out.reading.balance, due: out.reading.due, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
     } catch (e) {
+      if (isDailyLimit(e)) throw e;
       console.error(e.message);
       return json({ error: "Kıb-Tek didn't answer. Try again in a few minutes." }, 502);
     }
