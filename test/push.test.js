@@ -217,6 +217,7 @@ run("with several meters a notification names its meter and opens it, and doesn'
   const p = phone(FCM + "a1");
   await turnOn(w, s, p);
   Object.assign(w.net.balances, { "00777777": 100, "00888888": 100 });
+  await w.db.prepare("UPDATE readings SET t = ?").bind(Date.parse("2026-12-29T13:00:00Z")).run(); // or the days left depend on today's date
   await dueNow(w);
   w.net.pushes.length = 0;
   await w.tick("2027-01-04T17:00:00Z");

@@ -78,20 +78,23 @@ export default function Page() {
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label={t("Refresh")}><Refresh /></button>;
 
-  const leave = () => { chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
+  const leave = () => { setLimit(null); chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
-    setLimit(null);
-    chosenMeter.set(null);
-    setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); go("now");
+    setDeleted(false); leave();
+  };
+  const deleteAccount = async () => {
+    try { await api("DELETE", "account"); } catch (e) { if (e.status === 401) { leave(); return; } throw e; }
+    await forgetDevice();
+    setDeleted(true); leave();
   };
 
-  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
-  if (signedOut) return <SignIn onDone={load} />;
+  if (signedOut) return <SignIn onDone={load} deleted={deleted} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
   const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
   if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
