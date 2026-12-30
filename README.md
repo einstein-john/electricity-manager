@@ -58,6 +58,7 @@ Warning limit: 400.00 TL
   - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
   - **History** — Daily averages, weekly, monthly and yearly bar charts, top-ups, and expandable spending/payment breakdown.
   - **Alerts** — On-demand report trigger, custom low-balance threshold with days-left warnings, per-device push notification controls, naming, adding and removing meters, in-app feedback form, and owner invite management.
+- **Introduction before sign-in** — What the app does, the real Now screen with made-up numbers (`dashboard/lib/sample.js`) and a short privacy note. Keep that note (`dashboard/app/Intro.js`) true when what the app stores changes.
 - **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Alerts. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
 - **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
 
@@ -70,6 +71,7 @@ Warning limit: 400.00 TL
 ### Privacy & Security by Default
 - **Passwordless auth** — One-time magic links (protected against email-scanner pre-fetching via `/signin`) paired with a 6-digit code for iOS/Android Home Screen PWAs. Only SHA-256 hashes of tokens, codes, and 90-day `HttpOnly; Secure; SameSite=Strict` sessions are stored.
 - **Flexible access control** — Run in open signup (`SIGNUP = "open"`) or invite-only (`SIGNUP = "invite"`) mode with an owner-managed guest list.
+- **Account deletion** — Anyone but the owner can delete their account under Alerts (or before adding a number). `deleteUser` in `src/store.js` removes everything tied to them in one transaction; **a new table with people's data must be added there**. Only two anonymous traces stay, for the abuse limits: sign-in requests (IP address, cleared after a day) and feedback issue numbers. Cloudflare's own D1 backups (Time Travel) keep earlier states for a limited time.
 - **Meter & feedback privacy** — Never displays Kıb-Tek customer names or addresses; caps meter lookups at 5/day per user; automatically redacts emails, account numbers, and phone/long numbers before turning in-app feedback into GitHub issues.
 
 ---

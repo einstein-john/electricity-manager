@@ -54,6 +54,7 @@ export async function start({ kv = {}, vars = {}, port } = {}) {
       if (u.hostname !== "online.kibtek.com") throw new Error(`Unexpected request to ${u.hostname}`);
       const acc = new URLSearchParams(await req.text()).get("sAccNo");
       net.kib.push(acc);
+      await net.onKib?.();
       if (u.searchParams.get("t") === "postpaid") return new Response(acc in net.bills ? billPage(acc, net.bills[acc]) : noAccount);
       return new Response(acc in net.balances ? kibPage(acc, net.balances[acc]) : noAccount);
     },

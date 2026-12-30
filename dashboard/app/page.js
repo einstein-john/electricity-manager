@@ -8,12 +8,12 @@ import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
-import { SignIn, MeterForm } from "./account.js";
+import { DeleteAccount, SignIn, MeterForm } from "./account.js";
 import Limit from "./Limit.js";
 import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { trackScreen } from "./analytics.js";
-import { dropSubscription, usePush } from "./push.js";
+import { dropSubscription, forgetDevice, usePush } from "./push.js";
 
 export default function Page() {
   const [tab, setTab] = useState("now");
@@ -25,6 +25,8 @@ export default function Page() {
   const [signedOut, setSignedOut] = useState(false);
   const [adding, setAdding] = useState(false); // adding another meter
   const [reporting, setReporting] = useState(false); // writing a bug report or feature request
+  const [deleting, setDeleting] = useState(false); // about to delete the account
+  const [deleted, setDeleted] = useState(false); // just did
 
   // Loads one meter: the one asked for, or else the one shown last. If a newer load has started in the
   // meantime, its answer counts and this one is dropped.
@@ -76,6 +78,7 @@ export default function Page() {
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <button className={`icon-btn ${loading ? "spin" : ""}`} onClick={load} aria-label={t("Refresh")}><Refresh /></button>;
 
+  const leave = () => { chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
@@ -90,10 +93,12 @@ export default function Page() {
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
   if (signedOut) return <SignIn onDone={load} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
+  const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
+  if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || adding)) {
     return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); setAdding(false); go("now"); }}
-      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
+      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} />;
   }
 
   return (
@@ -106,7 +111,7 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onReport={report} />}
+        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />

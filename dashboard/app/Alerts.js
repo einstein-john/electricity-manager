@@ -12,7 +12,7 @@ import { other, otherName, switchLang } from "./Lang.js";
 import { Item, tl } from "./parts.js";
 import { rich } from "./rich.js";
 
-export default function Alerts({ d, data, push, theme, onChanged, onAddMeter, onSignOut, onReport }) {
+export default function Alerts({ d, data, push, theme, onChanged, onAddMeter, onSignOut, onDelete, onReport }) {
   const [msg, setMsg] = useState(null);
   const send = useAction();
   const language = useAction();
@@ -58,6 +58,7 @@ export default function Alerts({ d, data, push, theme, onChanged, onAddMeter, on
         <Item icon={<Person />} title={t("Signed in")} sub={data.user.email} right={<button className="link" onClick={onSignOut}>{t("Sign out")}</button>} />
         <Item icon={<Globe />} title={t("Language")} sub={language.error || t("{language}, also for your alerts and emails", { language: LANGS[lang()] })} right={<button className="link" lang={other()} disabled={language.busy} onClick={() => language.run(switchLang)}>{otherName()}</button>} />
         {onReport && <Item icon={<Bubble />} title={t("Help improve VoltWise")} sub={t("Report a bug or request a feature")} right={<button className="link" onClick={onReport}>{t("Write")}</button>} />}
+        {onDelete && <Item icon={<Bin />} title={t("Delete account")} sub={t("Removes your account and its history for good")} right={<button className="link" onClick={onDelete}>{t("Delete")}</button>} />}
       </div>
 
       {data.user.owner && data.user.inviteOnly && <Guests />}
@@ -159,5 +160,6 @@ const Phone = () => <S><rect x="6" y="2" width="12" height="20" rx="3" /><path d
 const Clock = () => <S><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></S>;
 const Meter = () => <S><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M13 11l-3 4h4l-3 3" /></S>;
 const Bubble = () => <S><path d="M21 12a8 8 0 0 1-8 8H4l2-3.5A8 8 0 1 1 21 12Z" /><path d="M9 10h8M9 14h5" /></S>;
+const Bin = () => <S><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6M14 10v6" /></S>;
 const Globe = () => <S><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10Z" /></S>;
 const Person = () => <S><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></S>;

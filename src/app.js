@@ -6,7 +6,7 @@ import { isLang, translator } from "./i18n.js";
 import { fetchAccount } from "./kibtek.js";
 import { channels, sendEmail } from "./notify.js";
 import { pushDevice, vapid } from "./push.js";
-import { addMeter, followedMeters, MAX_METERS, saveLang } from "./store.js";
+import { addMeter, deleteUser, followedMeters, MAX_METERS, saveLang } from "./store.js";
 import { botFor, describe, telegramSetup } from "./telegram.js";
 import { history, sendReport, skipOldAlerts, summary } from "./meter.js";
 import { fail, isDailyLimit, json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
@@ -35,6 +35,12 @@ export async function app(request, env, path) {
       env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash),
       env.DB.prepare("DELETE FROM push_devices WHERE session_hash = ?").bind(hash),
     ]);
+    return json({ ok: true });
+  }
+  if (route === "DELETE /account") {
+    // The owner's account holds the whole app together, and would be made again on the next run.
+    if (user.is_owner) return json({ error: "The owner's account can't be deleted" }, 400);
+    await deleteUser(env.DB, user);
     return json({ ok: true });
   }
   if (route === "PUT /lang") {
@@ -219,7 +225,11 @@ async function putMeter(env, user, meters, body) {
   const { type, reading } = found;
   if (current?.type === type) return already();
   const id = await addMeter(db, user.id, account, reading, now, type, name);
-  if (!id) return full();
+  if (!id) {
+    // Either they have the most meters allowed, or they deleted their account while Kıb-Tek was answering.
+    const there = await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(user.id).first();
+    return there ? full() : json({ error: "signed-out" }, 401);
+  }
   if (type === "postpaid") await skipOldAlerts(db, (await followedMeters(db, user.id)).find((m) => m.id === id), now);
   return json({ ok: true, type, meter: id });
 }
