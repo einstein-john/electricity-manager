@@ -216,6 +216,31 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .mp-head:focus-visible, .mp-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 14px; }
 .mp-add { margin-top: 10px; }
 
+/* Before signing in: the form first, then what the app does */
+.primary.danger { background: var(--accent); color: #141414; }
+.gate > p + p { margin-top: 14px; }
+.welcome { padding-top: 6vh; }
+.wl-start > p { font-size: 18px; line-height: 1.45; color: var(--soft); margin: 12px 0 0; }
+.wl-start > .wl-done { margin: 0 0 28px; padding: 14px 18px; border: 1.5px solid var(--line); border-radius: 14px; color: var(--fg); }
+.wl-sample { margin: 64px 0 0; }
+.wl-sample figcaption { margin-top: 16px; text-align: center; font-size: 16px; color: var(--soft); }
+.wl-phone { width: 292px; margin: 0 auto; overflow: hidden; border: 8px solid var(--fg); border-radius: 40px; background: var(--bg); }
+.wl-screen { width: 394px; padding: 24px 24px 36px; zoom: .7; }
+.wl-screen .hx-key, .wl-screen .hx-detail, .wl-screen .updated { display: none; }
+@media (max-width: 350px) { .wl-phone { width: 268px; } .wl-screen { zoom: .64; } }
+.wl-screen .big { font-size: 96px; }
+.wl-about h2 { margin-top: 56px; }
+.wl-about dl { margin: 0; font-size: 18px; line-height: 1.45; }
+.wl-about dt { font-weight: 600; }
+.wl-about dd { margin: 2px 0 18px; color: var(--soft); }
+.wl-about ul { margin: 0; padding-left: 20px; font-size: 17px; line-height: 1.45; color: var(--soft); }
+.wl-about li + li { margin-top: 10px; }
+@media (min-width: 900px) {
+  .app.welcome { max-width: 960px; display: grid; grid-template-columns: 440px 1fr; grid-template-rows: auto 1fr; column-gap: 80px; align-items: start; }
+  .welcome .wl-sample { grid-column: 2; grid-row: 1 / 3; margin-top: 0; position: sticky; top: 6vh; }
+  .welcome .wl-about { grid-column: 1; }
+}
+
 /* Motion (motion.js says when). While the app works, a short line of current moves; Reduce Motion turns it all off. */
 .pin-logo { view-transition-name: bolt; }
 .opening:not(.arrived) .pin-logo { view-transition-name: spark; }
@@ -247,6 +272,7 @@ form:has(.form-err) .field.code { border-color: var(--accent); }
   .primary[data-busy], .link[data-busy], .gate-links [data-busy], .mp-list [data-busy] { position: relative; overflow: hidden; }
   .link[data-busy], .gate-links [data-busy] { text-decoration-color: var(--line); }
   [data-busy]:not(.send)::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 5px; border-radius: 3px; background: var(--accent); animation: run 1.15s cubic-bezier(.45,.1,.55,.9) .2s infinite backwards; }
+  .danger[data-busy]::after { background: #141414; }
   .link[data-busy]::after, .gate-links [data-busy]::after { bottom: 7px; height: 3px; }
   .send::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; border: 5px solid #fff; opacity: 0; transition: opacity .25s; }
   .send[data-busy]::after { opacity: 1; border-color: transparent; background: conic-gradient(#fff 88deg, transparent 0) border-box; mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box; animation: spin 1.15s linear infinite; }
@@ -281,9 +307,9 @@ form:has(.form-err) .field.code { border-color: var(--accent); }
   [data-move="open"] .app > :nth-child(2), [data-move="start"] .app:not(.gate) > :nth-child(2) { animation-delay: .26s; }
   [data-move="open"] .app > :nth-child(n+3), [data-move="start"] .app:not(.gate) > :nth-child(n+3) { animation-delay: .34s; }
   [data-move="open"] .fill, [data-move="start"] .fill { transform-origin: 0 0; animation: grow .8s cubic-bezier(.2,.8,.2,1) .35s backwards; }
-  [data-move="step"] :is(.gate > :not(.pin-logo, .gate-top), .gate-top .link) { --x: 28px; --y: 0; animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
-  [data-move="back"] :is(.gate > :not(.pin-logo, .gate-top), .gate-top .link) { --x: -28px; --y: 0; animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
-  [data-move="close"] :is(.gate > :not(.pin-logo, .gate-top), .gate-top .link) { --y: -14px; animation: rise .38s cubic-bezier(.2,.8,.2,1) .5s backwards; }
+  [data-move="step"] :is(.gate > :not(.pin-logo, .gate-top, .wl-start), .wl-start > :not(.gate-top), .gate-top .link) { --x: 28px; --y: 0; animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
+  [data-move="back"] :is(.gate > :not(.pin-logo, .gate-top, .wl-start), .wl-start > :not(.gate-top), .gate-top .link) { --x: -28px; --y: 0; animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
+  [data-move="close"] :is(.gate > :not(.pin-logo, .gate-top, .wl-start), .wl-start > :not(.gate-top), .gate-top .link) { --y: -14px; animation: rise .38s cubic-bezier(.2,.8,.2,1) .5s backwards; }
   [data-move="sent"] .gate > * { animation: rise .36s cubic-bezier(.2,.8,.2,1) .18s backwards; }
   [data-move="meter"] .app > :not(.mp) { animation: rise .42s cubic-bezier(.2,.8,.2,1) backwards; }
   [data-move="step"]::view-transition-old(root) { --x: -28px; --y: 0; }

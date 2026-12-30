@@ -33,6 +33,8 @@ export async function open(secret, sealed, owner) {
 }
 
 export const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+// Cloudflare's free plan stops the database at a daily number of rows read or written, until midnight UTC.
+export const isDailyLimit = (e) => /exceeded D1's .*daily row (read|write) limit/i.test(e?.message);
 // An error with values in it, as fail(429, "Try again in {n} min.", { n }). The text and values are also
 // sent apart, for the dashboard to translate.
 export const fail = (status, key, vars) => json({ error: key.replace(/\{(\w+)\}/g, (_, k) => vars[k]), key, vars }, status);

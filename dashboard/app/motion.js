@@ -16,7 +16,8 @@ export const where = () => (document.querySelector(".opening") ? "opening" : doc
 let moves = 0;
 // Changes the screen with a transition. `fn` sets the React state; `move` picks the styles:
 //   open: the logo becomes the Now tab     close: the other way round
-//   start: the first wait ends             step, back, sent: from one full page to the next
+//   start: the first wait ends in the app  gate: it ends in a full page instead
+//   step, back, sent: from one full page to the next
 //   meter: another meter's figures, under the picker, which stays where it is
 // Browsers without view transitions just change the screen.
 export async function change(fn, move) {
@@ -32,7 +33,7 @@ export async function change(fn, move) {
   if (move === "open") root().dataset.leaving = ""; // the envelope is the bolt again before it travels
   const vt = document.startViewTransition(() => {
     show();
-    if (["open", "start", "close"].includes(move) && where() === from) { vt.skipTransition(); end(); }
+    if (["open", "start", "gate", "close"].includes(move) && where() === from) { vt.skipTransition(); end(); }
   });
   vt.ready.catch(() => {}); // skipped, for example because the page is in the background
   vt.finished.then(done, done);

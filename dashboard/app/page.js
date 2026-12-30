@@ -8,22 +8,26 @@ import History from "./History.js";
 import { PostpaidNow, PostpaidHistory } from "./postpaid.js";
 import Alerts from "./Alerts.js";
 import Feedback from "./Feedback.js";
-import { SignIn, MeterForm } from "./account.js";
+import { DeleteAccount, SignIn, MeterForm } from "./account.js";
+import Limit from "./Limit.js";
 import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { Opening, Tick, change, useFlash, where } from "./motion.js";
 import { trackScreen } from "./analytics.js";
-import { dropSubscription, usePush } from "./push.js";
+import { dropSubscription, forgetDevice, usePush } from "./push.js";
 
 export default function Page() {
   const [tab, setTab] = useState("now");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [limit, setLimit] = useState(null); // "day" or "hosting" when the app can't load because of a hosting limit
   const [loading, setLoading] = useState(false);
   const [dark, setDark] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [adding, setAdding] = useState(false); // adding another meter
   const [reporting, setReporting] = useState(false); // writing a bug report or feature request
+  const [deleting, setDeleting] = useState(false); // about to delete the account
+  const [deleted, setDeleted] = useState(false); // just did
 
   // Loads one meter: the one asked for, or else the one shown last. If a newer load has started in the
   // meantime, its answer counts and this one is dropped.
@@ -38,13 +42,15 @@ export default function Page() {
       chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
       if (got.user.lang && got.user.lang !== lang()) return location.reload();
-      const show = () => { setData(got); setSignedOut(false); setError(null); };
+      const show = () => { setData(got); setLimit(null); setSignedOut(false); setError(null); };
       const from = where();
       if (from === "app") { if (typeof meter === "string") await change(show, "meter"); else show(); }
       else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
     } catch (e) {
       if (run !== latest.current) return;
-      if (e.status === 401) await change(() => { setSignedOut(true); setData(null); setError(null); }, where() === "app" ? "close" : "start"); else setError(e.message);
+      const out = e.status === 401, from = where();
+      const show = () => { setLimit(e.limit || null); if (out) { setSignedOut(true); setData(null); setError(null); } else setError(e.message); };
+      if (out || (e.limit && from === "opening")) await change(show, from === "app" ? "close" : "gate"); else show();
     }
     finally { if (run === latest.current) setLoading(false); }
   }, []);
@@ -54,6 +60,9 @@ export default function Page() {
     load(new URLSearchParams(location.search).get("meter") || undefined);
     if (location.search) history.replaceState(null, "", location.pathname + location.hash);
     setDark(document.documentElement.dataset.theme === "dark");
+    // Shows its own page when Vercel has paused the app and nothing can be loaded (public/sw.js).
+    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+    try { localStorage.lang = lang(); } catch {} // for that page: it can't read the cookie
     const h = location.hash.slice(1);
     if (["now", "history", "alerts"].includes(h)) setTab(h);
   }, [load]);
@@ -73,22 +82,30 @@ export default function Page() {
   const theme = <ThemeBtn dark={dark} onClick={toggleTheme} />;
   const refresh = <RefreshBtn loading={loading} failed={Boolean(error)} onClick={load} />;
 
+  const leave = () => { setLimit(null); chosenMeter.set(null); setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); setDeleting(false); go("now"); };
   const signOut = async () => {
     try { await api("POST", "logout", {}); } catch (e) { setError(e.message); return; }
     await dropSubscription();
-    chosenMeter.set(null);
-    await change(() => { setSignedOut(true); setData(null); setError(null); setAdding(false); setReporting(false); go("now"); }, "close");
+    await change(() => { setDeleted(false); leave(); }, "close");
+  };
+  const deleteAccount = async () => {
+    try { await api("DELETE", "account"); } catch (e) { if (e.status === 401) { await change(leave, "step"); return; } throw e; }
+    await forgetDevice();
+    await change(() => { setDeleted(true); leave(); }, "step");
   };
 
-  const screen = signedOut ? "sign-in" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
-  if (signedOut) return <SignIn onDone={load} />;
+  if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
+  if (signedOut) return <SignIn onDone={load} deleted={deleted} />;
   const report = data?.feedback ? () => { setReporting(true); window.scrollTo(0, 0); } : null; // null until GitHub is set up
+  const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
+  if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
   if (reporting) return <Feedback onClose={() => setReporting(false)} />;
   if (data && (!data.account || adding)) {
     return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
-      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onReport={report} />;
+      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} />;
   }
 
   return (
@@ -101,7 +118,7 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onReport={report} />}
+        {d && tab === "alerts" && <Alerts key={data.meter} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />

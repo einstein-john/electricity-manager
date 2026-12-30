@@ -4,11 +4,12 @@
 import { useState } from "react";
 import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
+import { About, Sample } from "./Intro.js";
 import { Slow, change, markBusy } from "./motion.js";
 import { other, otherName, switchLang } from "./Lang.js";
 import { rich } from "./rich.js";
 
-const Logo = ({ mail }) => (
+export const Logo = ({ mail }) => (
   <div className={`pin-logo ${mail ? "mail" : ""}`}>
     <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
     {mail && <svg className="envelope" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="m3.5 7 8.5 6.5L20.5 7" /></svg>}
@@ -28,7 +29,7 @@ export function useAction() {
   return { busy, error, setError, run };
 }
 
-export function SignIn({ onDone }) {
+export function SignIn({ onDone, deleted }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(null); // {id, inviteOnly}
   const [code, setCode] = useState("");
@@ -67,22 +68,28 @@ export function SignIn({ onDone }) {
     );
   }
   return (
-    <main className="app gate">
-      <div className="gate-top"><Logo /><button className="link" lang={other()} disabled={busy} onClick={() => run(switchLang)}>{otherName()}</button></div>
-      <h1>{t("Sign in to VoltWise")}</h1>
-      <p>{t("Enter your email and we'll send you a sign-in link. There's no password.")}</p>
-      <form onSubmit={ask}>
-        <label htmlFor="email">{t("Email")}</label>
-        <input id="email" className="field" type="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
-        {error && <p className="form-err" role="alert">{error}</p>}
-        <button className="primary" disabled={busy || !email}>{busy ? t("Sending…") : t("Email me a link")}</button>
-      </form>
+    <main className="app gate welcome">
+      <section className="wl-start">
+        {deleted && <p className="wl-done" role="status">{t("Your account was deleted.")}</p>}
+        <div className="gate-top"><Logo /><button className="link" lang={other()} disabled={busy} onClick={() => run(switchLang)}>{otherName()}</button></div>
+        <h1>{t("Know before your electricity runs out")}</h1>
+        <p>{t("VoltWise reads your Kıb-Tek meter, shows what you spend each day and warns you in time.")}</p>
+        <form onSubmit={ask}>
+          <label htmlFor="email">{t("Email")}</label>
+          <input id="email" className="field" type="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
+          {error && <p className="form-err" role="alert">{error}</p>}
+          <button className="primary" disabled={busy || !email}>{busy ? t("Sending…") : t("Email me a link")}</button>
+          <p className="fb-note">{t("We'll email you a sign-in link. There's no password, and new accounts start the same way.")}</p>
+        </form>
+      </section>
+      <Sample />
+      <About />
     </main>
   );
 }
 
 // `another` is set when the person already follows a meter.
-export function MeterForm({ another, onDone, onCancel, onSignOut, onReport }) {
+export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onReport }) {
   const [account, setAccount] = useState("");
   const [name, setName] = useState("");
   const [mine, setMine] = useState(false);
@@ -111,7 +118,23 @@ export function MeterForm({ another, onDone, onCancel, onSignOut, onReport }) {
         {onCancel && <button onClick={onCancel}>{t("Cancel")}</button>}
         {onReport && <button onClick={onReport}>{t("Report a problem")}</button>}
         {onSignOut && <button onClick={onSignOut}>{t("Sign out")}</button>}
+        {onDelete && <button onClick={onDelete}>{t("Delete account")}</button>}
       </div>
+    </main>
+  );
+}
+
+export function DeleteAccount({ user, onDelete, onCancel }) {
+  const { busy, error, run } = useAction();
+  return (
+    <main className="app gate">
+      <h1>{t("Delete your account?")}</h1>
+      <p>{rich("This deletes the account for <b>{email}</b>: your electricity numbers, their history and your alert settings. It can't be undone.", { email: user?.email })}</p>
+      <p>{t("You'll be signed out on every device and alerts will stop. Bug reports and requests you sent stay on GitHub, without your name or email.")}</p>
+      {user?.inviteOnly && <p>{t("To come back you'd need a new invitation.")}</p>}
+      {error && <p className="form-err" role="alert">{error}</p>}
+      <button className="primary danger" disabled={busy} onClick={() => run(onDelete)}>{busy ? t("Deleting…") : t("Delete my account")}</button>
+      <div className="gate-links"><button disabled={busy} onClick={onCancel}>{t("Keep my account")}</button></div>
     </main>
   );
 }

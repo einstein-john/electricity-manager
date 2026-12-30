@@ -40,7 +40,9 @@ export const TR = {
 
   // Signing in, and the electricity number (account.js, signin/page.js)
   "Sign in to VoltWise": "VoltWise'a giriş yapın",
-  "Enter your email and we'll send you a sign-in link. There's no password.": "E-posta adresinizi yazın, size bir giriş bağlantısı gönderelim. Şifre yok.",
+  "Know before your electricity runs out": "Elektriğiniz bitmeden haberiniz olsun",
+  "VoltWise reads your Kıb-Tek meter, shows what you spend each day and warns you in time.": "VoltWise, Kıb-Tek sayacınızı okur, her gün ne kadar harcadığınızı gösterir ve sizi zamanında uyarır.",
+  "We'll email you a sign-in link. There's no password, and new accounts start the same way.": "Size e-postayla bir giriş bağlantısı göndeririz. Şifre yok, yeni hesaplar da böyle açılır.",
   "Email": "E-posta",
   "Email me a link": "Bana bağlantı gönder",
   "Check your email": "E-postanıza bakın",
@@ -64,6 +66,40 @@ export const TR = {
   "Kıb-Tek is slow to answer. Still checking…": "Kıb-Tek geç yanıt veriyor. Sorgu sürüyor…",
   "Report a problem": "Sorun bildir",
   "Sign out": "Çıkış yap",
+
+  // What visitors see below the sign-in form (Intro.js)
+  "A sample screen with made-up numbers": "Örnek ekran, sayılar gerçek değil",
+  "What it does": "Ne işe yarar?",
+  "Shows what's left": "Ne kadar kaldığını gösterir",
+  "Your balance, and about how many days it will last.": "Bakiyeniz ve yaklaşık kaç gün yeteceği.",
+  "Shows what each day costs": "Her günün tutarını gösterir",
+  "Your spending day by day, for the last week and month.": "Son bir haftanın ve bir ayın harcaması, gün gün.",
+  "Warns you in time": "Zamanında uyarır",
+  "By email, phone notification or Telegram, before the balance runs out.": "Bakiye bitmeden e-posta, telefon bildirimi veya Telegram ile.",
+  "Follows more than one meter": "Birden fazla sayacı takip eder",
+  "Your home, a parent's home or a place you rent out.": "Kendi eviniz, ailenizin evi veya kiraya verdiğiniz bir yer.",
+  "Works with postpaid too": "Faturalı hesaplarda da çalışır",
+  "It tells you about power cuts, and about new bills when Kıb-Tek shows the amount.": "Elektrik kesilince haber verir. Kıb-Tek tutarı gösteriyorsa yeni faturaları da bildirir.",
+  "Your privacy": "Gizliliğiniz",
+  "We keep your email, your electricity numbers and what you call them, their history and your alert settings. We never take your name or address from Kıb-Tek.": "E-posta adresinizi, hesap numaralarınızı, onlara verdiğiniz adları, geçmişlerini ve uyarı ayarlarınızı saklarız. Kıb-Tek'ten adınızı veya ev adresinizi hiçbir zaman almayız.",
+  "Other people who use VoltWise can't see your account.": "VoltWise kullanan diğer kişiler hesabınızı göremez.",
+  "There are no ads. We count which screens and buttons are used, without your email, number or balance.": "Reklam yok. Hangi ekranların ve düğmelerin kullanıldığını sayarız, ama e-postanız, numaranız ve bakiyeniz buna dahil değildir.",
+  "You can delete your account in the app at any time.": "Hesabınızı istediğiniz zaman uygulamadan silebilirsiniz.",
+  "VoltWise is an independent app and isn't run by Kıb-Tek. It reads the balance from Kıb-Tek's public payment page.": "VoltWise bağımsız bir uygulamadır, Kıb-Tek tarafından işletilmez. Bakiyeyi Kıb-Tek'in herkese açık ödeme sayfasından okur.",
+
+  // Deleting the account (account.js, Alerts.js)
+  "Delete account": "Hesabı sil",
+  "Removes your account and its history for good": "Hesabınızı ve geçmişini kalıcı olarak siler",
+  "Delete": "Sil",
+  "Delete your account?": "Hesabınız silinsin mi?",
+  "This deletes the account for <b>{email}</b>: your electricity numbers, their history and your alert settings. It can't be undone.": "<b>{email}</b> adresine ait hesap silinir: hesap numaralarınız, geçmişleri ve uyarı ayarlarınız. Bu işlem geri alınamaz.",
+  "You'll be signed out on every device and alerts will stop. Bug reports and requests you sent stay on GitHub, without your name or email.": "Bütün cihazlarda çıkış yapılır ve uyarılar durur. Gönderdiğiniz hata bildirimleri ve istekler, adınız ve e-postanız olmadan GitHub'da kalır.",
+  "To come back you'd need a new invitation.": "Geri dönmek için yeni bir davet gerekir.",
+  "Deleting…": "Siliniyor…",
+  "Delete my account": "Hesabımı sil",
+  "Keep my account": "Hesabım kalsın",
+  "Your account was deleted.": "Hesabınız silindi.",
+  "The owner's account can't be deleted": "Sahibin hesabı silinemez",
 
   // Now, prepaid (Now.js)
   "Meter unreachable": "Sayaca ulaşılamıyor",
@@ -303,6 +339,8 @@ export const TR = {
   "You seem to be offline. Try again.": "İnternet bağlantınız yok gibi görünüyor. Yeniden deneyin.",
   "Something went wrong ({code})": "Bir şeyler ters gitti ({code})",
   "VoltWise can't be reached right now. Try again in a minute.": "Şu anda VoltWise'a ulaşılamıyor. Bir dakika sonra yeniden deneyin.",
+  "VoltWise has reached today's limit. It works again at {time}.": "VoltWise bugünkü sınırına ulaştı. Saat {time} itibarıyla yeniden çalışacak.",
+  "VoltWise is paused, probably because it has used up its hosting allowance. Try again later.": "VoltWise duraklatıldı. Büyük olasılıkla barındırma kotası doldu. Daha sonra yeniden deneyin.",
   "Too many requests. Wait a minute and try again.": "Çok fazla istek yapıldı. Bir dakika bekleyip yeniden deneyin.",
   "Add your electricity number first": "Önce hesap numaranızı ekleyin",
   "Enter an amount in TL": "TL olarak bir tutar yazın",
@@ -337,4 +375,15 @@ export const TR = {
   "That's too long. Shorten it and try again.": "Bu çok uzun. Kısaltıp yeniden deneyin.",
   "Too many reports today. Try again tomorrow.": "Bugün çok fazla bildirim gönderildi. Yarın yeniden deneyin.",
   "That couldn't be sent. Try again in a few minutes.": "Gönderilemedi. Birkaç dakika sonra yeniden deneyin.",
+
+  // When a hosting limit is reached (Limit.js; the "paused" texts are also in public/sw.js)
+  "Back at {time}": "Saat {time} itibarıyla açılacak",
+  "VoltWise has reached its limit for today. It starts again by itself.": "VoltWise bugünkü sınırına ulaştı. Kendiliğinden yeniden açılacak.",
+  "Your readings are safe. Your meter may not be checked until then, so an alert could come late.": "Kayıtlarınız güvende. O zamana kadar sayacınız okunmayabilir, bu yüzden bir uyarı gecikebilir.",
+  "VoltWise is paused": "VoltWise duraklatıldı",
+  "It has probably used up its hosting allowance, so the app can't open. We don't know yet when it will be back.": "Büyük olasılıkla barındırma kotası doldu, bu yüzden uygulama açılamıyor. Ne zaman geri geleceği henüz belli değil.",
+  "Your readings are safe. Your meter should still be checked, and your alerts should still arrive.": "Kayıtlarınız güvende. Sayacınız okunmaya, uyarılarınız da gelmeye devam etmeli.",
+  "Try again": "Yeniden dene",
+  "Trying…": "Deneniyor…",
+  "Open Kıb-Tek's site": "Kıb-Tek'in sitesini aç",
 };
