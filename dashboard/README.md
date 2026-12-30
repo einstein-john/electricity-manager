@@ -31,6 +31,18 @@ report and so on), per browser and not per person. `lib/analytics.js` lists ever
 sent; balances, electricity numbers, emails and what people type are never included. Click capture and
 screen recording are off, because the screens show those details.
 
+### Feature flags
+
+`useFlag` in `app/analytics.js` reads a PostHog feature flag. It sends only the browser's anonymous
+number and `owner` (true or false), so in PostHog a flag can be released to the owner first (person
+property `owner` = true), then to a share of browsers. Without PostHog, flags are off.
+
+| Flag | On | Off, or not made in PostHog |
+|---|---|---|
+| `settings-pages` | Settings is a short list that opens Notifications, Reports and Account as their own pages | Everything on one Settings page |
+
+Before deleting a flag in PostHog, take it out of the code: a missing flag counts as off.
+
 The browser sends straight to PostHog. Don't put PostHog behind a rewrite on this app's own
 address: rewrites pass cookies on, and the session cookie would go with them.
 

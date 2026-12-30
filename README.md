@@ -57,7 +57,7 @@ Warning limit: 400.00 TL
 - **Three focused views:**
   - **Now** — Current balance (or amount due), visual threshold bar, estimated days remaining, yesterday vs. usual daily spend, last 7 days chart, and one-tap top-up.
   - **History** — Daily averages, weekly, monthly and yearly bar charts, top-ups, and expandable spending/payment breakdown.
-  - **Settings** — In three groups. *Notifications*: low-balance threshold with days-left warnings, this device's notifications, Telegram. *Reports*: send one now, daily report. *Account*: meters, language, feedback form, and owner invite management. Deleting the account comes last. It was called Alerts before, so `/#alerts` still opens it.
+  - **Settings** — In three groups. *Notifications*: low-balance threshold with days-left warnings, this device's notifications, Telegram. *Reports*: send one now, daily report. *Account*: meters, language, feedback form, and owner invite management. Deleting the account comes last. With the PostHog flag `settings-pages` on, each group is a page of its own. It was called Alerts before, so `/#alerts` still opens it.
 - **Introduction before sign-in** — What the app does, the real Now screen with made-up numbers (`dashboard/lib/sample.js`) and a short privacy note. Keep that note (`dashboard/app/Intro.js`) true when what the app stores changes.
 - **English & Turkish** — Follows the phone's language until someone picks one, on the sign-in screen or under Settings. The choice is saved with their account and used for alerts, emails and Telegram too. See [Languages](#languages).
 - **Light & dark mode** with zero external UI or icon libraries—built on Next.js 15, React 19, and inline SVGs.
