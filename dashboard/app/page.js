@@ -41,14 +41,15 @@ export default function Page() {
     try {
       const id = typeof meter === "string" ? meter : chosenMeter.get();
       const got = await api("GET", id ? `data?meter=${encodeURIComponent(id)}` : "data");
-      if (run !== latest.current) return;
+      if (run !== latest.current) return true;
       chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
-      if (got.user.lang && got.user.lang !== lang()) return location.reload();
+      if (got.user.lang && got.user.lang !== lang()) { location.reload(); return true; }
       const show = () => { setData(got); setLimit(null); setSignedOut(false); setDeleted(false); setError(null); };
       const from = where();
       if (from === "app") { if (typeof meter === "string") await change(show, "meter"); else show(); }
       else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
+      return true;
     } catch (e) {
       if (run !== latest.current) return;
       const out = e.status === 401, from = where();
@@ -115,7 +116,7 @@ export default function Page() {
 
   const answered = () => { invitation.set(null); setInvited(null); };
   // Joined: that apartment is shown.
-  const joined = async (id) => { await load(id); await change(() => { answered(); setAdding(false); go("now"); }, "open"); };
+  const joined = async (id) => { if (!(await load(id))) throw new Error(t("VoltWise can't be reached right now. Try again in a minute.")); await change(() => { answered(); setAdding(false); go("now"); }, "open"); };
   const openInvitation = (code) => { invitation.set(code); setInvited(code); window.scrollTo(0, 0); };
 
   const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : invited ? "join" : !data.account || adding ? "electricity-number" : tab === "settings" && page ? `settings-${page}` : tab;
@@ -129,7 +130,7 @@ export default function Page() {
   if (reporting) return <Feedback onClose={closeReport} />;
   if (data && invited) return <Join code={invited} email={data.user.email} onJoined={joined} onClose={answered} />;
   if (data && (!data.account || adding)) {
-    return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
+    return <MeterForm code={adding === "code"} another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
       onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} onInvitation={data.maxPeople ? openInvitation : null} />;
   }
 
@@ -144,7 +145,7 @@ export default function Page() {
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
         {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} people={people} />}
         {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} people={people} />}
-        {d && tab === "settings" && <Settings key={data.meter} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onLeft={async () => { go("now"); await load(); }} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
+        {d && tab === "settings" && <Settings key={data.meter} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onLeft={async () => { go("now"); await load(); }} onAddMeter={(how) => { setAdding(how || true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />

@@ -202,7 +202,12 @@ export function Join({ code, email, onJoined, onClose }) {
   const ask = (method, body) => api(method, "join", { code, ...body }).catch((e) => { if (e.expired) setDead(e.message); throw e; });
   const look = () => run(async () => setIt(await ask("POST")));
   useEffect(() => { look(); }, [code]);
-  const join = (e) => { e.preventDefault(); run(async () => onJoined((await ask("PUT", { name })).meter)); };
+  const [joined, setJoined] = useState(null); // the meter's id. If it couldn't be loaded, trying again only loads it: the code is used up
+  const join = (e) => { e.preventDefault(); run(async () => {
+    const id = joined ?? (await ask("PUT", { name })).meter;
+    setJoined(id);
+    await onJoined(id);
+  }); };
   if (!it || dead) {
     return (
       <main className="app gate">
@@ -231,7 +236,7 @@ export function Join({ code, email, onJoined, onClose }) {
       <form onSubmit={join}>
         <NameField id="join-name" label={t("Your name")} value={name} onChange={setName} person />
         {error && <p className="form-err" role="alert">{error}</p>}
-        <button className="primary" disabled={busy || !name.trim()}>{busy ? t("Joining…") : t("Join")}</button>
+        <button className="primary" disabled={busy || !name.trim()}>{busy ? t("Joining…") : joined ? t("Try again") : t("Join")}</button>
       </form>
       <div className="gate-links ap-foot"><button onClick={onClose}>{t("Not now")}</button><span>{email}</span></div>
     </main>

@@ -61,8 +61,8 @@ export function Meters({ data, icon, onChanged, onAdd }) {
         ? <EditMeter key={m.id} m={m} onChanged={onChanged} onClose={() => setEditing(null)} />
         : <Item key={m.id} icon={icon} title={label(m)} sub={`${m.name ? `${m.account}, ` : ""}${m.type === "postpaid" ? t("postpaid") : t("prepaid")}${m.shared ? `, ${t("shared")}` : ""}`} right={m.manager !== false && <button className="link" aria-label={t("Edit {name}", { name: label(m) })} onClick={() => setEditing(m.id)}>{t("Edit")}</button>} />))}
       {meters.length < (data.maxMeters ?? 1)
-        ? <div className="under"><button className="link" onClick={onAdd}>{t("Add another meter")}</button></div>
-        : meters.length > 1 && <p className="under">{t("You can follow up to {n} meters.", { n: data.maxMeters })}</p>}
+        ? <div className="under"><button className="link" onClick={() => onAdd()}>{t("Add another meter")}</button></div>
+        : meters.length > 1 && <div className="under">{t("You can follow up to {n} meters.", { n: data.maxMeters })}{data.maxPeople && <><br /><button className="link" onClick={() => onAdd("code")}>{t("I have an invitation")}</button></>}</div>}
     </>
   );
 }

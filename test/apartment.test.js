@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createECDH, randomBytes } from "node:crypto";
+import { dropMeter, leaveAll } from "../src/apartment.js";
+import { deleteUser, followedMeters } from "../src/store.js";
 import { start } from "./helpers.js";
 
 const run = (name, fn, vars = {}) => test(name, async () => { const w = await start({ vars: { SIGNUP: "open", ...vars } }); try { await fn(w); } finally { await w.stop(); } });
@@ -300,6 +302,70 @@ run("an apartment counts as one of the five, and codes can't be guessed at", asy
   const late = await invite(w, h.ayse, h.meter), d = await w.signIn("deniz@example.com");
   await w.db.prepare("UPDATE meter_invites SET expires_at = 1").run();
   assert.equal((await w.call("PUT", "/app/join", { session: d, body: { code: late.code, name: "Deniz" } })).status, 404);
+});
+
+run("someone in an apartment can't join another for the same number", async (w) => {
+  const h = await home(w, "can");
+  const e = await w.signIn("eve@example.com"), other = (await add(w, e, NUMBER)).meter;
+  const { code } = await invite(w, e, other);
+  for (const session of [h.can, h.ayse]) assert.equal((await w.call("PUT", "/app/join", { session, body: { code, name: "X" } })).status, 409);
+  assert.equal(await count(w, "meter_invites"), 1); // still good for someone else
+});
+
+run("someone leaving just as they're made manager: it goes to the next person, or nothing happens", async (w) => {
+  const h = await home(w, "can", "deniz");
+  const user = await w.db.prepare("SELECT * FROM users WHERE email = 'ayse@example.com'").first();
+  const can = await w.db.prepare("SELECT p.* FROM meter_people p JOIN users u ON u.id = p.user_id WHERE u.email = 'can@example.com'").first();
+  // The real database, except that Can leaves right before the first change is made.
+  const late = () => {
+    let left = false;
+    return { prepare: (sql) => w.db.prepare(sql), batch: async (all) => {
+      if (!left) { left = true; await w.db.prepare("DELETE FROM meter_people WHERE user_id = ?").bind(can.user_id).run(); }
+      return w.db.batch(all);
+    } };
+  };
+  const meter = (await followedMeters(w.db, user.id))[0];
+  const r = await dropMeter(late(), user, meter, can.user_id);
+  assert.equal(r.status, 409);
+  assert.deepEqual(names(await data(w, h.ayse)), ["Ayse", "Deniz"]); // still there, and still the manager
+  assert.equal((await data(w, h.ayse)).meters[0].manager, true);
+
+  await w.db.prepare("INSERT INTO meter_people (meter_id, user_id, name, joined_at) VALUES (?, ?, 'Can', ?)").bind(can.meter_id, can.user_id, can.joined_at).run();
+  const db = late();
+  await leaveAll(db, user, { [h.meter]: can.user_id }, (first) => deleteUser(db, user, first));
+  const d = await data(w, h.deniz);
+  assert.equal(d.latest.balance, 500);
+  assert.deepEqual([names(d), d.meters[0].manager], [["Deniz"], true]);
+  assert.equal(await count(w, "users", "email = 'ayse@example.com'"), 0);
+});
+
+run("handing over while the meter is being read sends nothing to who left", async (w) => {
+  const h = await home(w, "can");
+  const can = (await data(w, h.ayse)).meters[0].people[1].id;
+  w.net.balances[NUMBER] = 100;
+  let status;
+  w.net.onKib = async () => { w.net.onKib = null; status = (await w.call("DELETE", "/app/meter", { session: h.ayse, body: { meter: h.meter, then: can } })).status; };
+  await dueNow(w);
+  await tick(w, at("17:00"));
+  await wait(() => status);
+  assert.equal(status, 200);
+  await wait(async () => !(await count(w, "meters", `next_read_at <> ${Date.parse(at("17:00"))}`)));
+  // The note that Can manages it now was written today, so by then it's too old to send.
+  await tick(w, at("17:05"), 1);
+  assert.equal(subjects(w).length, 1);
+  assert.match(subjects(w)[0], /^can: .*Low balance/);
+});
+
+run("after a handover each keeps their own wait between reports, and a cleared name doesn't stop inviting", async (w) => {
+  const h = await home(w, "can");
+  const report = (session) => w.call("POST", "/app/report", { session, body: { meter: h.meter } });
+  assert.equal((await report(h.ayse)).status, 200);
+  assert.equal((await w.call("PATCH", "/app/meter", { session: h.ayse, body: { meter: h.meter, name: "" } })).status, 200);
+  const { code } = await w.call("POST", "/app/invites", { session: h.can, body: { meter: h.meter } });
+  assert.equal((await w.call("POST", "/app/join", { session: await w.signIn("eve@example.com"), body: { code } })).name, "Meter ending 7777");
+  const can = (await data(w, h.ayse)).meters[0].people[1].id;
+  assert.equal((await w.call("PUT", "/app/manager", { session: h.ayse, body: { meter: h.meter, person: can } })).status, 200);
+  assert.deepEqual([(await report(h.ayse)).status, (await report(h.can)).status], [429, 200]);
 });
 
 run("the owner taking a guest off passes on what they managed", async (w) => {

@@ -41,7 +41,7 @@ export async function app(request, env, path) {
   if (route === "DELETE /account") {
     // The owner's account holds the whole app together, and would be made again on the next run.
     if (user.is_owner) return json({ error: "The owner's account can't be deleted" }, 400);
-    await deleteUser(env.DB, user, await leaveAll(env.DB, user, body.shared, Date.now()));
+    await leaveAll(env.DB, user, body.shared, (first) => deleteUser(env.DB, user, first));
     return json({ ok: true });
   }
   if (route === "PUT /lang") {
@@ -270,14 +270,15 @@ async function members(method, env, body) {
     else {
       if (email === lowerEmail(env.OWNER_EMAIL)) return json({ error: "You can't remove yourself" }, 400);
       const guest = await db.prepare("SELECT * FROM users WHERE email = ? AND is_owner = 0").bind(email).first();
-      await db.batch([
-        ...(guest ? await leaveAll(db, guest, null, Date.now()) : []),
+      const remove = (first) => db.batch([
+        ...first,
         db.prepare("DELETE FROM members WHERE email = ?").bind(email),
         db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("DELETE FROM push_devices WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("DELETE FROM telegram_bots WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("UPDATE meters SET active = 0 WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
       ]);
+      await (guest ? leaveAll(db, guest, null, remove) : remove([]));
     }
   } else if (method !== "GET") return json({ error: "Not found" }, 404);
   const { results } = await db.prepare(

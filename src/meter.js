@@ -7,7 +7,7 @@ import { sendPush } from "./push.js";
 import { botFor } from "./telegram.js";
 import { parse } from "./util.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
-import { addReading, claimDue, claimWaiting, countMeters, getChanges, getPostpaid, getReadings, nextHour, peopleOf, queue, savePerson, saveStatus, scheduleNext, sentWaiting, usersById } from "./store.js";
+import { addReading, claimDue, claimWaiting, countMeters, getChanges, getPostpaid, getReadings, nextHour, peopleOf, personWrite, queue, savePerson, saveStatus, scheduleNext, sentWaiting, stillManages, usersById } from "./store.js";
 
 // Cloudflare's free plan allows 50 outside requests per run. A meter needs 2, up to 6 with
 // retries, plus one message (two for the owner) and up to 5 devices to notify (MAX_DEVICES), so
@@ -85,6 +85,9 @@ async function readMeter(env, user, meter, now) {
   }
 
   await addReading(db, meter.id, now, reading, meter.type);
+  // Handed over or dropped while Kıb-Tek was answering: nothing goes to who managed it before. The next
+  // run reads it for the new manager.
+  if (!(await stillManages(db, meter.id, user.id))) return scheduleNext(db, meter.id, now);
   if (postpaid) {
     await tellPostpaid(env, user, meter, reading, now);
     await scheduleNext(db, meter.id, nextRead(env, meter, now));
@@ -117,29 +120,27 @@ async function readMeter(env, user, meter, now) {
   if (reportDue || alertDue) ({ sent, errors } = await notify(env, user, await write(user, alertDue, taken), { push: alertDue, fallback: alertDue }));
   if (errors.length) console.error(errors.join("\n"));
 
-  // A problem telling the others must not lose what the manager was told.
-  const keepOthers = (e) => { console.error(e.message); return { others: st.others }; };
   // Everyone else in the apartment. Only the manager's own message decides whether an alert is still due,
   // so `others.alert` remembers which one is already on its way to them: a repeat for the manager
-  // isn't repeated for them. `others.toldTo` is their deductionsToldTo.
+  // isn't repeated for them. `others.toldTo` is their deductionsToldTo. The messages are saved together
+  // with that, so nobody's can get lost or come twice.
   async function tellOthers({ alertDue, pending, key }) {
     const before = st.others || {}, fresh = alertDue && key !== before.alert;
     const since = before.toldTo ?? toldTo, off = takenOff(recent.filter((r) => r.t >= since)), day = isDaytime(env, now);
+    const work = [];
     for (const p of meter.others) {
       const them = { ...p, id: p.user_id };
       const daily = reportIsDue(env, now, parse(p.status).lastReportAt) && (Boolean(p.is_owner) || (await wantsReports(env, them)));
-      const work = [];
       if (fresh || daily) work.push(queue(db, them.id, meter.id, { ...(await write(them, fresh, off)), alert: fresh, ...(fresh ? { mark: "lastLowAlertAt" } : {}) }, now));
       if (!alertDue && day && off) work.push(queue(db, them.id, meter.id, { pushOnly: true, ...(await named(env, them, meter, { push: deductionPush(off, reading.balance, translator(them.lang)) })) }, now));
-      if (work.length) await db.batch(work);
-      if (daily) await savePerson(db, meter.id, them.id, { lastReportAt: iso });
+      if (daily) work.push(personWrite(db, meter.id, them.id, { lastReportAt: iso }));
     }
-    return { others: { alert: pending ? (alertDue ? key : before.alert) : undefined, toldTo: fresh || (!alertDue && day) ? now : since } };
+    return { work, others: { alert: pending ? (alertDue ? key : before.alert) : undefined, toldTo: fresh || (!alertDue && day) ? now : since } };
   }
   // A low-balance notification already covers it, and a second one wouldn't fit in the requests BATCH counts on.
   let told = sent.includes("push");
   if (!alertDue && isDaytime(env, now)) told = !taken || (await tellDeduction(env, user, meter, taken, reading.balance));
-  const others = meter.shared ? await tellOthers({ alertDue, pending: (lowDue || worse) && !sent.length, key: `${lowDue ? "low" : ""}:${daysDue ? level : ""}` }).catch(keepOthers) : {};
+  const { work, others } = meter.shared ? await tellOthers({ alertDue, pending: (lowDue || worse) && !sent.length, key: `${lowDue ? "low" : ""}:${daysDue ? level : ""}` }) : {};
   await saveStatus(db, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null, warningLimit: reading.warningLimit,
     // An alert that couldn't be sent stays unmarked, so the next reading tries again.
@@ -150,8 +151,8 @@ async function readMeter(env, user, meter, now) {
     // Likewise: a warning nobody got is still due.
     daysWarned: worse && !(daysDue && sent.length) ? before : level,
     deductionsToldTo: told ? now : toldTo,
-    others: undefined, ...others,
-  });
+    others,
+  }, work);
   await scheduleNext(db, meter.id, nextRead(env, meter, now));
 }
 
@@ -182,26 +183,27 @@ async function tellPostpaid(env, user, meter, reading, now) {
   const kept = keep(seen);
   // The others in the apartment are told once, also when the manager's message has to be sent again.
   let others;
-  if (meter.shared) try {
+  const work = [];
+  if (meter.shared) {
     const known = st.others?.alerted || seen, news = postpaidAlerts(a, now).filter((x) => !known.includes(x.key));
     for (const p of news.length ? meter.others : []) {
       const them = { ...p, id: p.user_id }, m = buildPostpaidReport(reading, a, news, env, new Date(now), translator(p.lang));
-      await queue(env.DB, them.id, meter.id, { ...(await named(env, them, meter, m)), alert: true, mark: "lastAlertAt" }, now).run();
+      work.push(queue(env.DB, them.id, meter.id, { ...(await named(env, them, meter, m)), alert: true, mark: "lastAlertAt" }, now));
     }
     others = { alerted: [...keep(known), ...news.map((x) => x.key)] };
-  } catch (e) { console.error(e.message); others = st.others; }
+  }
   await saveStatus(env.DB, meter.id, {
     ...st, lastRunAt: iso, lastOk: true, lastError: errors[0] || null,
     alerted: [...kept, ...(sent.length ? fresh.map((x) => x.key) : [])], others,
     ...(sent.length ? { lastSent: { at: iso, channels: sent, low: r.low, manual: false }, lastAlertAt: iso } : {}),
-  });
+  }, work);
 }
 
 // For a postpaid account that was just added: what's already there shows in the app, so it isn't
 // also sent as news. That matters when someone switches back to an account with old bills.
 export async function skipOldAlerts(db, meter, now) {
   const alerted = postpaidAlerts(analysePostpaid(await getPostpaid(db, meter.id), now), now).map((x) => x.key);
-  await saveStatus(db, meter.id, { ...meter.status, alerted });
+  await saveStatus(db, meter.id, { ...meter.status, alerted, others: undefined }); // the others start from the same list
 }
 
 // Someone with one meter doesn't need to be told which one a message is about, unless they share it.

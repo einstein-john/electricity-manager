@@ -91,14 +91,14 @@ export function SignIn({ onDone, deleted, invited }) {
 }
 
 // `another` is set when the person already follows a meter.
-export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onReport, onInvitation }) {
+export function MeterForm({ code, another, onDone, onCancel, onSignOut, onDelete, onReport, onInvitation }) {
   const [account, setAccount] = useState("");
   const [name, setName] = useState("");
   const [mine, setMine] = useState(false);
-  const [typing, setTyping] = useState(false); // an invitation code instead
+  const [typing, setTyping] = useState(Boolean(code)); // an invitation code instead
   const { busy, error, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { const { meter } = await api("PUT", "meter", { account, mine, name }); await onDone(meter); }); };
-  if (typing) return <CodeForm onCode={onInvitation} onCancel={() => setTyping(false)} />;
+  if (typing) return <CodeForm onCode={onInvitation} onCancel={() => (code ? onCancel() : setTyping(false))} />;
   return (
     <main className="app gate">
       <Logo />

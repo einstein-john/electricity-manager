@@ -4,7 +4,7 @@ import { KEEP_DAYS } from "./postpaid.js";
 import { parse, lowerEmail } from "./util.js";
 
 const HOUR = 3600e3;
-const KEEP_MESSAGE = 12 * 3600e3; // after that an alert says something that may not be true any more
+export const KEEP_MESSAGE = 12 * 3600e3; // after that an alert says something that may not be true any more
 const hydrate = (m) => m && { ...m, status: parse(m.status), corrections: cleanCorrections(parse(m.corrections)) || { payments: [], chargeAt: [] } };
 
 export const MAX_METERS = 5; // per person, so one login can't use up the readings everyone shares
@@ -70,7 +70,8 @@ export const usersById = async (db, ids) => {
 };
 
 // What someone in an apartment was last sent. Only these fields change; the rest stays.
-export const savePerson = (db, meterId, userId, status) => db.prepare("UPDATE meter_people SET status = json_patch(status, ?) WHERE meter_id = ? AND user_id = ?").bind(JSON.stringify(status), meterId, userId).run();
+export const personWrite = (db, meterId, userId, status) => db.prepare("UPDATE meter_people SET status = json_patch(status, ?) WHERE meter_id = ? AND user_id = ?").bind(JSON.stringify(status), meterId, userId);
+export const savePerson = (...args) => personWrite(...args).run();
 // A message for one person, sent by sendWaiting (meter.js). With a meter, only while they're in it.
 export const queue = (db, userId, meterId, message, now) => db.prepare(
   `INSERT INTO outbox (id, user_id, meter_id, message, next_at, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
@@ -88,7 +89,10 @@ export async function claimWaiting(db, now, limit) {
 }
 export const sentWaiting = (db, id) => db.prepare("DELETE FROM outbox WHERE id = ?").bind(id).run();
 
-export const saveStatus = (db, meterId, status) => db.prepare("UPDATE meters SET status = ? WHERE id = ?").bind(JSON.stringify(status), meterId).run();
+// `along`: statements that have to happen together with it, or not at all.
+export const saveStatus = (db, meterId, status, along = []) => db.batch([...along, db.prepare("UPDATE meters SET status = ? WHERE id = ?").bind(JSON.stringify(status), meterId)]);
+// Whether it's still followed, and managed by the same person.
+export const stillManages = async (db, meterId, userId) => Boolean(await db.prepare("SELECT 1 FROM meters WHERE id = ? AND user_id = ? AND active = 1").bind(meterId, userId).first());
 export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET next_read_at = ? WHERE id = ?").bind(at, meterId).run();
 
 export const addReading = (db, meterId, t, reading, type = "prepaid") => (type === "postpaid" ? addPostpaid(db, meterId, t, reading) : db.batch([
