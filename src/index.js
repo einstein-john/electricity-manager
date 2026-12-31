@@ -53,7 +53,7 @@ export default {
 async function maintenance(request, env, url) {
   const db = env.DB;
   const me = await owner(db);
-  const meters = await followedMeters(db, me.id), account = url.searchParams.get("account");
+  const meters = (await followedMeters(db, me.id)).filter((m) => m.manager), account = url.searchParams.get("account");
   const meter = account ? meters.find((m) => m.account === account) : meters[0];
   if (!meter) return json({ error: account ? "The owner doesn't follow this number" : "The owner has no meter yet" }, account ? 404 : 409);
   const route = `${request.method} ${url.pathname}`;

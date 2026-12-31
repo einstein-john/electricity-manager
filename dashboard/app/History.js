@@ -9,7 +9,7 @@ import { Days, Months, More, Row, split, tl, r2, days, lasts } from "./parts.js"
 import { rich } from "./rich.js";
 
 
-export default function History({ d, months, theme }) {
+export default function History({ d, months, theme, people }) {
   const [range, setRange] = useState("week");
   const p = useMemo(() => period(d, range), [d, range]);
   const known = p.bars.filter((b) => b.value !== null);
@@ -28,6 +28,7 @@ export default function History({ d, months, theme }) {
   return (
     <>
       <div className="top"><h1>{t("History")}</h1>{theme}</div>
+      {people}
       <div className="seg">
         {views.map((r) => (
           <button key={r} className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)}>{r === "week" ? t("Week") : r === "month" ? t("Month") : t("Year")}</button>

@@ -253,6 +253,42 @@ h2 { font-size: 24px; font-weight: 700; margin: 56px 0 18px; }
 .mp-head .mp-low, .mp-list small.mp-low { flex: none; font-size: 15px; font-weight: 600; color: var(--accent); }
 .mp-head:focus-visible, .mp-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 14px; }
 
+/* Shared apartments */
+.ap-line { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; font-size: 17px; line-height: 1.35; text-align: left; color: var(--soft); }
+.ap-line svg { flex: none; }
+.ap-line + .seg { margin-top: 12px; }
+.ap-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ap-fact { display: flex; gap: 18px; padding: 12px 0; font-size: 17px; line-height: 1.45; }
+.ap-fact .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ap-facts { margin-top: 18px; }
+.apartment.gate form { margin-top: 0; }
+.apartment .lead b { color: var(--fg); font-weight: 600; }
+.ap-field { margin-top: 24px; }
+.ap-field label { display: block; font-size: 16px; font-weight: 500; margin-bottom: 8px; }
+.apartment .item { gap: 14px; }
+.apartment .item .link { min-width: 44px; text-align: right; }
+.av { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--line); font-size: 17px; font-weight: 600; }
+.av.empty { background: none; border: 1.5px dashed var(--muted); color: var(--soft); }
+.ap-link { padding: 16px; border: 1.5px solid var(--line); border-radius: 14px; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; user-select: all; }
+.ap-link + .primary { margin-top: 16px; }
+.ap-link ~ .primary + .primary { margin-top: 12px; }
+.apartment h2 { margin-top: 32px; font-size: 22px; }
+.ap-code { margin: 12px 0 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: .06em; user-select: all; }
+.ap-small { margin: 18px 0 0; font-size: 16px; line-height: 1.45; color: var(--soft); }
+.ap-code ~ .ap-small { padding-top: 18px; border-top: 1.5px solid var(--line); }
+.settings .delete .link.stay { color: var(--soft); }
+.ap-options { margin: 24px 0 0; padding: 0; border: 0; min-width: 0; }
+.item-form .ap-options:first-child { margin-top: 0; }
+.ap-options legend { padding: 0; font-size: 17px; line-height: 1.4; font-weight: 600; }
+.gate label.ap-option, .item-form label.ap-option { display: flex; gap: 14px; margin: 12px 0 0; padding: 16px; border: 1.5px solid var(--line); border-radius: 14px; font-weight: 400; cursor: pointer; }
+.gate label.ap-option.on, .item-form label.ap-option.on { border-color: var(--fg); }
+.ap-option input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--accent); }
+.ap-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ap-option .t { display: block; font-size: 19px; font-weight: 500; line-height: 1.3; }
+.ap-option .sub { display: block; margin-top: 4px; font-size: 16px; line-height: 1.4; color: var(--soft); overflow-wrap: anywhere; }
+.ap-foot { justify-content: space-between; align-items: center; }
+.ap-foot span { font-size: 16px; color: var(--soft); overflow-wrap: anywhere; }
+
 /* Before signing in: the form first, then what the app does */
 .primary.danger { background: var(--accent); color: #141414; }
 .gate > p + p { margin-top: 14px; }

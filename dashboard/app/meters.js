@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
+import { WhatNext, heir } from "./Apartment.js";
 import { useAction } from "./account.js";
 import { Item, tl } from "./parts.js";
 
@@ -58,7 +59,7 @@ export function Meters({ data, icon, onChanged, onAdd }) {
     <>
       {meters.map((m) => (editing === m.id
         ? <EditMeter key={m.id} m={m} onChanged={onChanged} onClose={() => setEditing(null)} />
-        : <Item key={m.id} icon={icon} title={label(m)} sub={`${m.name ? `${m.account}, ` : ""}${m.type === "postpaid" ? t("postpaid") : t("prepaid")}`} right={<button className="link" aria-label={t("Edit {name}", { name: label(m) })} onClick={() => setEditing(m.id)}>{t("Edit")}</button>} />))}
+        : <Item key={m.id} icon={icon} title={label(m)} sub={`${m.name ? `${m.account}, ` : ""}${m.type === "postpaid" ? t("postpaid") : t("prepaid")}${m.shared ? `, ${t("shared")}` : ""}`} right={m.manager !== false && <button className="link" aria-label={t("Edit {name}", { name: label(m) })} onClick={() => setEditing(m.id)}>{t("Edit")}</button>} />))}
       {meters.length < (data.maxMeters ?? 1)
         ? <div className="under"><button className="link" onClick={onAdd}>{t("Add another meter")}</button></div>
         : meters.length > 1 && <p className="under">{t("You can follow up to {n} meters.", { n: data.maxMeters })}</p>}
@@ -69,15 +70,17 @@ export function Meters({ data, icon, onChanged, onAdd }) {
 function EditMeter({ m, onChanged, onClose }) {
   const [name, setName] = useState(m.name || "");
   const [asking, setAsking] = useState(false); // about to remove
+  const [next, setNext] = useState(() => heir(m)); // who takes a shared one over
   const { busy, error, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { await api("PATCH", "meter", { meter: m.id, name }); await onChanged(); onClose(); }); };
-  const remove = () => run(async () => { await api("DELETE", "meter", { meter: m.id }); onClose(); await onChanged(); });
+  const remove = () => run(async () => { await api("DELETE", "meter", { meter: m.id, ...(m.shared ? { then: next } : {}) }); onClose(); await onChanged(); });
   return (
     <form className="item-form" onSubmit={save}>
       <label htmlFor="edit-name">{t("Name for {account}", { account: m.account })}</label>
       <div className="inline"><input id="edit-name" className="field" autoComplete="off" maxLength={30} autoFocus placeholder={t("Mum's flat")} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="primary" disabled={busy}>{t("Save")}</button></div>
-      {asking && <p className="fb-note">{t("VoltWise will stop reading this meter and sending its alerts. Its history comes back if you add the number again.")}</p>}
+      {asking && m.shared && <WhatNext m={m} value={next} onChange={setNext} end={t("Stop it for everyone")} />}
+      {asking && !(m.shared && next !== "end") && <p className="fb-note">{t("VoltWise will stop reading this meter and sending its alerts. Its history comes back if you add the number again.")}</p>}
       {error && <p className="form-err" role="alert">{error}</p>}
       <div className="gate-links">
         {asking

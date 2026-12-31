@@ -72,11 +72,12 @@ const kinds = () => ({
   restored: { title: t("Meter active again") },
 });
 
-export function PostpaidHistory({ data, tz, theme }) {
+export function PostpaidHistory({ data, tz, theme, people }) {
   const events = data.events || [];
   return (
     <>
       <div className="top"><h1>{t("History")}</h1>{theme}</div>
+      {people}
       <h2>{t("Bills and payments")}</h2>
       {events.length === 0 && <p className="hx-left">{t("Nothing yet. New bills and payments show here when the amount to pay changes.")}</p>}
       {events.map((e) => {
