@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createECDH, randomBytes } from "node:crypto";
 import { dropMeter, leaveAll } from "../src/apartment.js";
+import { readDue } from "../src/meter.js";
 import { deleteUser, followedMeters } from "../src/store.js";
 import { start } from "./helpers.js";
 
@@ -354,6 +355,24 @@ run("handing over while the meter is being read sends nothing to who left", asyn
   await tick(w, at("17:05"), 1);
   assert.equal(subjects(w).length, 1);
   assert.match(subjects(w)[0], /^can: .*Low balance/);
+});
+
+run("a message someone leaves behind isn't sent, even if a run has just picked it up", async (w) => {
+  const h = await home(w, "can");
+  const [ayse, can] = (await data(w, h.ayse)).meters[0].people.map((p) => p.id);
+  const now = Date.now(), real = globalThis.fetch, sent = [];
+  for (const id of [ayse, can]) await w.db.prepare("INSERT INTO outbox (id, user_id, meter_id, message, next_at, expires_at) VALUES (?1, ?1, ?2, ?3, 0, ?4)").bind(id, h.meter, JSON.stringify({ notice: true, subject: "Hi", text: "Hi" }), now + 3600e3).run();
+  // The real database, except that Can leaves right after the messages were picked up.
+  let left = false;
+  const DB = { prepare: (sql) => w.db.prepare(sql), batch: async (all) => {
+    const r = await w.db.batch(all);
+    if (!left) { left = true; await w.call("DELETE", "/app/meter", { session: h.can, body: { meter: h.meter } }); }
+    return r;
+  } };
+  await w.db.prepare("UPDATE meters SET next_read_at = ?").bind(now + 3600e3).run();
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body).to[0]); return Response.json({}); };
+  try { await readDue({ DB, RESEND_API_KEY: "re_test", EMAIL_FROM: "VoltWise <login@example.com>", TIMEZONE: "Europe/Athens" }, now); } finally { globalThis.fetch = real; }
+  assert.deepEqual(sent, ["ayse@example.com"]);
 });
 
 run("after a handover each keeps their own wait between reports, and a cleared name doesn't stop inviting", async (w) => {

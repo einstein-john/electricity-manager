@@ -87,6 +87,8 @@ export async function claimWaiting(db, now, limit) {
   ]);
   return results.map((r) => ({ ...r, message: parse(r.message) }));
 }
+// Leaving or being removed deletes what waits for someone, also when a run has just claimed it.
+export const stillWaiting = async (db, id) => Boolean(await db.prepare("SELECT 1 FROM outbox WHERE id = ?").bind(id).first());
 export const sentWaiting = (db, id) => db.prepare("DELETE FROM outbox WHERE id = ?").bind(id).run();
 
 // `along`: statements that have to happen together with it, or not at all.

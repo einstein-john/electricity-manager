@@ -7,7 +7,7 @@ import { sendPush } from "./push.js";
 import { botFor } from "./telegram.js";
 import { parse } from "./util.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
-import { addReading, claimDue, claimWaiting, countMeters, getChanges, getPostpaid, getReadings, nextHour, peopleOf, personWrite, queue, savePerson, saveStatus, scheduleNext, sentWaiting, stillManages, usersById } from "./store.js";
+import { addReading, claimDue, claimWaiting, countMeters, getChanges, getPostpaid, getReadings, nextHour, peopleOf, personWrite, queue, savePerson, saveStatus, scheduleNext, sentWaiting, stillManages, stillWaiting, usersById } from "./store.js";
 
 // Cloudflare's free plan allows 50 outside requests per run. A meter needs 2, up to 6 with
 // retries, plus one message (two for the owner) and up to 5 devices to notify (MAX_DEVICES), so
@@ -45,6 +45,7 @@ async function sendWaiting(env, now, limit) {
   const done = await Promise.allSettled(waiting.map(async ({ id, user_id, meter_id, message: m }) => {
     const user = users.get(user_id);
     if (!user) return sentWaiting(env.DB, id);
+    if (!(await stillWaiting(env.DB, id))) return; // they left in the meantime
     const { sent, errors } = m.pushOnly ? await sendPush(env, user, m.push) : await notify(env, user, m, { push: m.alert, fallback: m.alert });
     if (errors.length) console.error(errors.join("\n"));
     if (m.pushOnly ? !sent && errors.length : !sent.length) return; // tried again later
