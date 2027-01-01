@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { t } from "../lib/i18n.js";
 import { api } from "./api.js";
+import { CodeForm, WhatNext, heir, managed } from "./Apartment.js";
 import { About, Sample } from "./Intro.js";
 import { Slow, change, markBusy } from "./motion.js";
 import { other, otherName, switchLang } from "./Lang.js";
@@ -29,7 +30,7 @@ export function useAction() {
   return { busy, error, setError, run };
 }
 
-export function SignIn({ onDone, deleted }) {
+export function SignIn({ onDone, deleted, invited }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(null); // {id, inviteOnly}
   const [code, setCode] = useState("");
@@ -71,6 +72,7 @@ export function SignIn({ onDone, deleted }) {
     <main className="app gate welcome">
       <section className="wl-start">
         {deleted && <p className="wl-done" role="status">{t("Your account was deleted.")}</p>}
+        {invited && <p className="wl-done" role="status">{t("Sign in to open your invitation.")}</p>}
         <div className="gate-top"><Logo /><button className="link" lang={other()} disabled={busy} onClick={() => run(switchLang)}>{otherName()}</button></div>
         <h1>{t("Know before your electricity runs out")}</h1>
         <p>{t("VoltWise reads your Kıb-Tek meter, shows what you spend each day and warns you in time.")}</p>
@@ -89,12 +91,14 @@ export function SignIn({ onDone, deleted }) {
 }
 
 // `another` is set when the person already follows a meter.
-export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onReport }) {
+export function MeterForm({ code, another, onDone, onCancel, onSignOut, onDelete, onReport, onInvitation }) {
   const [account, setAccount] = useState("");
   const [name, setName] = useState("");
   const [mine, setMine] = useState(false);
+  const [typing, setTyping] = useState(Boolean(code)); // an invitation code instead
   const { busy, error, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { const { meter } = await api("PUT", "meter", { account, mine, name }); await onDone(meter); }); };
+  if (typing) return <CodeForm onCode={onInvitation} onCancel={() => (code ? onCancel() : setTyping(false))} />;
   return (
     <main className="app gate">
       <Logo />
@@ -115,6 +119,7 @@ export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onRe
         <Slow busy={busy}>{t("Kıb-Tek is slow to answer. Still checking…")}</Slow>
       </form>
       <div className="gate-links">
+        {onInvitation && <button onClick={() => setTyping(true)}>{t("I have an invitation")}</button>}
         {onCancel && <button onClick={onCancel}>{t("Cancel")}</button>}
         {onReport && <button onClick={onReport}>{t("Report a problem")}</button>}
         {onSignOut && <button onClick={onSignOut}>{t("Sign out")}</button>}
@@ -124,18 +129,24 @@ export function MeterForm({ another, onDone, onCancel, onSignOut, onDelete, onRe
   );
 }
 
-export function DeleteAccount({ user, onDelete, onCancel }) {
+export function DeleteAccount({ user, data, onDelete, onCancel }) {
   const [sure, setSure] = useState(false);
+  const shared = managed(data), joined = (data?.meters || []).filter((m) => m.manager === false);
+  const [next, setNext] = useState(() => Object.fromEntries(shared.map((m) => [m.id, heir(m)]))); // what happens to each
   const { busy, error, run } = useAction();
   return (
     <main className="app gate">
       <h1>{t("Delete your account?")}</h1>
-      <p>{rich("This deletes the account for <b>{email}</b>: your electricity numbers, their history and your alert settings. It can't be undone.", { email: user?.email })}</p>
+      <p>{shared.length || joined.length
+        ? rich("This deletes the account for <b>{email}</b>: the meters you don't share, their history and your alert settings. It can't be undone.", { email: user?.email })
+        : rich("This deletes the account for <b>{email}</b>: your electricity numbers, their history and your alert settings. It can't be undone.", { email: user?.email })}</p>
       <p>{t("You'll be signed out on every device and alerts will stop. Bug reports and requests you sent stay on GitHub, without your name or email.")}</p>
       {user?.inviteOnly && <p>{t("To come back you'd need a new invitation.")}</p>}
-      <label className="check"><input type="checkbox" checked={sure} disabled={busy} onChange={(e) => setSure(e.target.checked)} /><span>{t("I understand that my account and its history will be gone for good.")}</span></label>
+      {joined.map((m) => <p key={m.id}>{t("You'll also leave {name}. The others there keep its history.", { name: m.name || m.account })}</p>)}
+      {shared.map((m) => <WhatNext key={m.id} m={m} value={next[m.id]} onChange={(v) => setNext({ ...next, [m.id]: v })} end={t("Delete it for everyone")} />)}
+      <label className="check"><input type="checkbox" checked={sure} disabled={busy} onChange={(e) => setSure(e.target.checked)} /><span>{shared.length ? t("I understand that I can't undo this.") : t("I understand that my account and its history will be gone for good.")}</span></label>
       {error && <p className="form-err" role="alert">{error}</p>}
-      <button className="primary danger" disabled={busy || !sure} onClick={() => run(onDelete)}>{busy ? t("Deleting…") : t("Delete my account")}</button>
+      <button className="primary danger" disabled={busy || !sure} onClick={() => run(() => onDelete(next))}>{busy ? t("Deleting…") : t("Delete my account")}</button>
       <div className="gate-links"><button disabled={busy} onClick={onCancel}>{t("Keep my account")}</button></div>
     </main>
   );

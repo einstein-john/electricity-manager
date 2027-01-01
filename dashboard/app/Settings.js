@@ -8,18 +8,22 @@ import { api } from "./api.js";
 import { useAction } from "./account.js";
 import { Placeholder, Tick, useFlash } from "./motion.js";
 import Telegram from "./Telegram.js";
+import Apartment, { House, currentMeter, sharedWith } from "./Apartment.js";
 import { Meters, meterName } from "./meters.js";
 import { other, otherName, switchLang } from "./Lang.js";
 import { BackTop, Item, Switch, tl } from "./parts.js";
 import { rich } from "./rich.js";
 
 // The pages Settings opens.
-export const PAGES = ["notifications", "reports", "account"];
+export const PAGES = ["notifications", "reports", "apartment", "account"];
 
 export default function Settings({ page, onOpen, onBack, ...p }) {
   if (page === "notifications") return <SubPage title={t("Notifications")} onBack={onBack}><NotificationSettings {...p} /></SubPage>;
   if (page === "reports") return <SubPage title={t("Reports")} onBack={onBack}><ReportSettings {...p} /></SubPage>;
   if (page === "account") return <SubPage title={t("Account")} onBack={onBack}><AccountSettings {...p} /></SubPage>;
+
+  const meter = currentMeter(p.data), canShare = Boolean(meter?.people); // missing for a moment if the app is updated before the Worker
+  if (page === "apartment" && canShare) return <Apartment data={p.data} tz={p.d.tz} onBack={onBack} onChanged={p.onChanged} onLeft={p.onLeft} />;
 
   const { telegram, device } = channels(p);
   return (
@@ -28,6 +32,7 @@ export default function Settings({ page, onOpen, onBack, ...p }) {
       <div className="list first">
         <Entry icon={<Bell />} title={t("Notifications")} sub={telegram ? (device ? t("Telegram and this device") : "Telegram") : device ? t("Email and this device") : t("Email")} onClick={() => onOpen("notifications")} />
         <Entry icon={<Page />} title={t("Reports")} sub={p.data.type === "postpaid" ? t("Send one now") : t("Send one now, daily report")} onClick={() => onOpen("reports")} />
+        {canShare && <Entry icon={<House />} title={t("Apartment")} sub={sharedWith(meter)} onClick={() => onOpen("apartment")} />}
         <Entry icon={<Person />} title={t("Account")} sub={t("Email, meters, language")} onClick={() => onOpen("account")} />
       </div>
       {p.onReport && <div className="list more"><Entry icon={<Bubble />} title={t("Help improve VoltWise")} sub={t("Report a bug or request a feature")} onClick={p.onReport} /></div>}
@@ -58,6 +63,7 @@ function NotificationSettings({ d, data, push, onChanged }) {
   const postpaid = data.type === "postpaid";
   const tg = data.telegram || {}; // missing for a moment if the app is updated before the Worker
   const { telegram, device } = channels({ data, push });
+  const m = currentMeter(data), manager = m?.manager === false ? m.people.find((p) => p.manager)?.name : null; // who sets the level, if it's someone else
   return (
     <>
       <p className="lead">{telegram
@@ -66,7 +72,7 @@ function NotificationSettings({ d, data, push, onChanged }) {
       <div className="list">
         {postpaid
           ? <Item icon={<Gauge />} title={t("What we tell you")} sub={data.due === null ? t("Power cuts. Bills too, if Kıb-Tek shows an amount") : t("New bills, payments, due dates and power cuts")} />
-          : <Limit limit={d.limit} meter={data.meter} name={nameOf(data)} onSaved={onChanged} />}
+          : <Limit limit={d.limit} meter={data.meter} name={nameOf(data)} manager={manager} onSaved={onChanged} />}
         <Notifications push={push} postpaid={postpaid} />
         {tg.state && <Telegram tg={tg} onChanged={onChanged} />}
         <Item icon={<Clock />} title={t("Last alert")} sub={postpaid ? t("Bill or meter change") : t("Low balance or few days left")} right={fmtWhen(postpaid ? st.lastAlertAt : st.lastLowAlertAt, d.tz)} />
@@ -184,14 +190,14 @@ function Notifications({ push, postpaid }) {
   );
 }
 
-function Limit({ limit, meter, name, onSaved }) {
+function Limit({ limit, meter, name, manager, onSaved }) {
   const [value, setValue] = useState(null); // null = not editing
   const [saved, flashSaved] = useFlash();
   const { busy, error, setError, run } = useAction();
   const save = (e) => { e.preventDefault(); run(async () => { await api("PUT", "limit", { limit: Number(value.replace(",", ".")), meter }); await onSaved(); setValue(null); flashSaved(); }); };
   if (value === null) {
-    return <Item icon={<Gauge />} title={t("Warning level")} sub={name ? t("For {name}, and again when about 3 days and 1 day are left", { name }) : t("And again when about 3 days and 1 day are left")}
-      right={<><span className={`strong ${saved ? "slide" : ""}`}>{limit === null ? "–" : `${num(limit)} TL`}</span><button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button></>} />;
+    return <Item icon={<Gauge />} title={t("Warning level")} sub={manager ? t("{person} sets it for everyone. Also when about 3 days and 1 day are left", { person: manager }) : name ? t("For {name}, and again when about 3 days and 1 day are left", { name }) : t("And again when about 3 days and 1 day are left")}
+      right={<><span className={`strong ${saved ? "slide" : ""}`}>{limit === null ? "–" : `${num(limit)} TL`}</span>{!manager && <button className="link" onClick={() => setValue(limit === null ? "" : num(limit))}>{t("Change")}</button>}</>} />;
   }
   return (
     <form className="item-form" onSubmit={save}>
@@ -217,7 +223,7 @@ function Guests() {
   return (
     <>
       <h2>{t("People")}</h2>
-      <p className="lead">{t("Only the people you add here can sign in. Each one follows their own meters, and you can't see each other's.")}</p>
+      <p className="lead">{t("Only the people you add here can sign in. You see each other's meters only if you share an apartment.")}</p>
       <form className="item-form" onSubmit={add}>
         <label htmlFor="guest">{t("Add someone by email")}</label>
         <div className="inline"><input id="guest" className="field" type="email" autoCapitalize="none" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value.trim())} />

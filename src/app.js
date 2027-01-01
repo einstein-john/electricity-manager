@@ -1,6 +1,7 @@
 // The API the dashboard calls for signed-in people (/app/*). Only the dashboard's server can
 // reach it: index.js has already checked the service token. The visitor's session comes in
 // x-session, and every query below is tied to that session's user.
+import { apartment, dropMeter, join, leaveAll, MAX_PEOPLE, onlyManager } from "./apartment.js";
 import { feedbackReady, sendFeedback } from "./feedback.js";
 import { isLang, translator } from "./i18n.js";
 import { fetchAccount } from "./kibtek.js";
@@ -9,7 +10,7 @@ import { pushDevice, vapid } from "./push.js";
 import { addMeter, deleteUser, followedMeters, MAX_METERS, saveLang } from "./store.js";
 import { botFor, describe, telegramSetup } from "./telegram.js";
 import { history, sendReport, skipOldAlerts, summary } from "./meter.js";
-import { fail, isDailyLimit, json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
+import { cleanName, fail, isDailyLimit, json, lowerEmail, randomCode, randomToken, sha256, validEmail } from "./util.js";
 
 const LOGIN_TTL = 15 * 60e3;
 const SESSION_TTL = 90 * 24 * 3600e3;
@@ -40,7 +41,7 @@ export async function app(request, env, path) {
   if (route === "DELETE /account") {
     // The owner's account holds the whole app together, and would be made again on the next run.
     if (user.is_owner) return json({ error: "The owner's account can't be deleted" }, 400);
-    await deleteUser(env.DB, user);
+    await leaveAll(env.DB, user, body.shared, (first) => deleteUser(env.DB, user, first));
     return json({ ok: true });
   }
   if (route === "PUT /lang") {
@@ -53,6 +54,8 @@ export async function app(request, env, path) {
   if (path === "/telegram") return telegramSetup(env, user, request.method, body);
   if (path === "/members" && user.is_owner) return members(request.method, env, body);
 
+  if (path === "/join") return join(env, user, request.method, body);
+
   // Which meter this is about. Looked for among the person's own, so an id from someone else finds nothing.
   const meters = await followedMeters(env.DB, user.id);
   if (route === "PUT /meter") return putMeter(env, user, meters, body);
@@ -64,15 +67,17 @@ export async function app(request, env, path) {
     const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env), lang: user.lang };
     return json({ user: me, feedback: feedbackReady(env), pushKey: (await vapid(env.DB)).publicKey, telegram: describe(env, user, bot), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(await meterData(env, user, meters, meter ?? meters[0])) });
   }
-  if (!meter) return id ? json({ error: "You don't follow this meter any more. Reload the page." }, 404) : json({ error: "Add your electricity number first" }, 409);
+  const gone = () => json({ error: "You don't follow this meter any more. Reload the page." }, 404);
+  if (!meter) return id ? gone() : json({ error: "Add your electricity number first" }, 409);
+  if (["POST /invites", "DELETE /invites", "DELETE /people", "PUT /manager"].includes(route)) return id ? apartment(route, env.DB, user, meter, body) : json({ error: "Which meter?" }, 400);
+  if (["PATCH /meter", "PUT /limit"].includes(route) && !meter.manager) return onlyManager();
   if (route === "PATCH /meter") {
     await env.DB.prepare("UPDATE meters SET name = ? WHERE id = ?").bind(cleanName(body.name), meter.id).run();
     return json({ ok: true });
   }
   if (route === "DELETE /meter") {
     if (!id) return json({ error: "Which meter?" }, 400);
-    await env.DB.prepare("UPDATE meters SET active = 0 WHERE id = ?").bind(meter.id).run();
-    return json({ ok: true });
+    return dropMeter(env.DB, user, meter, body.then);
   }
   if (route === "PUT /limit") {
     const limit = Number(body.limit);
@@ -85,6 +90,7 @@ export async function app(request, env, path) {
     if (wait) return fail(429, "A report was sent recently. Try again in {n} min.", { n: Math.ceil(wait / 60) });
     try {
       const out = await sendReport(env, user, meter);
+      if (!out) return gone();
       return json({ balance: out.reading.balance, due: out.reading.due, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
     } catch (e) {
       if (isDailyLimit(e)) throw e;
@@ -96,12 +102,16 @@ export async function app(request, env, path) {
 }
 
 const meterData = async (env, user, meters, meter) => ({
-  meters: meters.map(summary), maxMeters: MAX_METERS,
-  ...(meter ? { meter: meter.id, ...(await history(env, user, meter)) } : { account: null }),
+  meters: meters.map(summary), maxMeters: MAX_METERS, maxPeople: MAX_PEOPLE,
+  ...(meter ? { meter: meter.id, invites: await waitingInvites(env.DB, user, meter), ...(await history(env, user, meter)) } : { account: null }),
 });
 
-// What someone calls a meter ("Mum's flat"). Null when left empty.
-const cleanName = (s) => [...String(s ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim()].slice(0, 30).join("").trim() || null;
+// Invitations nobody has used yet, for everyone in the apartment to see.
+async function waitingInvites(db, user, meter) {
+  if (!meter.people.length) return [];
+  const { results } = await db.prepare("SELECT id, user_id, expires_at FROM meter_invites WHERE meter_id = ? AND expires_at > ? ORDER BY expires_at").bind(meter.id, Date.now()).all();
+  return results.map((i) => ({ id: i.id, by: meter.people.find((p) => p.id === i.user_id)?.name ?? null, until: i.expires_at, canCancel: meter.manager || i.user_id === user.id }));
+}
 
 const isOpen = (env) => env.SIGNUP === "open";
 
@@ -208,15 +218,15 @@ async function putMeter(env, user, meters, body) {
   const name = cleanName(body.name);
   const current = meters.find((m) => m.account === account);
   const already = async () => {
-    if (name) await db.prepare("UPDATE meters SET name = ? WHERE id = ?").bind(name, current.id).run();
+    if (name && current.manager) await db.prepare("UPDATE meters SET name = ? WHERE id = ?").bind(name, current.id).run();
     return json({ ok: true, type: current.type, meter: current.id });
   };
   const full = () => fail(409, "You can follow up to {n} meters. Remove one first.", { n: MAX_METERS });
-  if (current && current.type === (body.type ?? current.type)) return already();
+  if (current && (!current.manager || current.type === (body.type ?? current.type))) return already();
   if (!current && meters.length >= MAX_METERS) return full();
 
   const day = now - 24 * 3600e3;
-  const counted = await db.prepare("INSERT INTO lookups (user_id, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM lookups WHERE user_id = ?1 AND t > ?3) < ?4").bind(user.id, now, day, LOOKUPS_PER_DAY).run();
+  const counted = await db.prepare("INSERT INTO lookups (user_id, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM lookups WHERE user_id = ?1 AND t > ?3 AND kind = 'number') < ?4").bind(user.id, now, day, LOOKUPS_PER_DAY).run();
   if (!counted.meta.changes) return json({ error: "Too many numbers tried today. Try again tomorrow." }, 429);
   await db.prepare("DELETE FROM lookups WHERE t < ?").bind(day).run();
 
@@ -251,7 +261,8 @@ async function findAccount(account, first) {
   return null;
 }
 
-// The owner's guest list. Taking someone off signs them out and stops reading their meter.
+// The owner's guest list. Taking someone off signs them out and stops reading their meters. An
+// apartment they managed goes to someone else in it.
 async function members(method, env, body) {
   const db = env.DB;
   const email = lowerEmail(body.email);
@@ -260,13 +271,16 @@ async function members(method, env, body) {
     if (method === "PUT") await db.prepare("INSERT OR IGNORE INTO members (email, added_at) VALUES (?, ?)").bind(email, Date.now()).run();
     else {
       if (email === lowerEmail(env.OWNER_EMAIL)) return json({ error: "You can't remove yourself" }, 400);
-      await db.batch([
+      const guest = await db.prepare("SELECT * FROM users WHERE email = ? AND is_owner = 0").bind(email).first();
+      const remove = (first) => db.batch([
+        ...first,
         db.prepare("DELETE FROM members WHERE email = ?").bind(email),
         db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("DELETE FROM push_devices WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("DELETE FROM telegram_bots WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
         db.prepare("UPDATE meters SET active = 0 WHERE user_id IN (SELECT id FROM users WHERE email = ? AND is_owner = 0)").bind(email),
       ]);
+      await (guest ? leaveAll(db, guest, null, remove) : remove([]));
     }
   } else if (method !== "GET") return json({ error: "Not found" }, 404);
   const { results } = await db.prepare(
@@ -277,6 +291,7 @@ async function members(method, env, body) {
 
 async function cooldown(env, meter) {
   const every = Number(env.REPORT_COOLDOWN_SECONDS || 300);
-  const last = meter.status.lastSent?.manual ? Date.parse(meter.status.lastSent.at) || 0 : 0;
+  const { lastSent } = meter.manager ? meter.status : meter.mine; // each person in an apartment waits for their own
+  const last = lastSent?.manual ? Date.parse(lastSent.at) || 0 : 0;
   return Math.max(0, Math.ceil(last / 1000 + every - Date.now() / 1000));
 }

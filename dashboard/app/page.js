@@ -10,6 +10,7 @@ import Settings, { PAGES } from "./Settings.js";
 import Feedback from "./Feedback.js";
 import { DeleteAccount, SignIn, MeterForm } from "./account.js";
 import Limit from "./Limit.js";
+import { Join, SharedLine, currentMeter, invitation } from "./Apartment.js";
 import { MeterPicker, chosenMeter } from "./meters.js";
 import { api } from "./api.js";
 import { Opening, Tick, change, useFlash, where } from "./motion.js";
@@ -28,6 +29,7 @@ export default function Page() {
   const [adding, setAdding] = useState(false); // adding another meter
   const [reporting, setReporting] = useState(false); // writing a bug report or feature request
   const [deleting, setDeleting] = useState(false); // about to delete the account
+  const [invited, setInvited] = useState(null); // the code of an invitation to answer
   const [deleted, setDeleted] = useState(false); // just did
 
   // Loads one meter: the one asked for, or else the one shown last. If a newer load has started in the
@@ -39,14 +41,15 @@ export default function Page() {
     try {
       const id = typeof meter === "string" ? meter : chosenMeter.get();
       const got = await api("GET", id ? `data?meter=${encodeURIComponent(id)}` : "data");
-      if (run !== latest.current) return;
+      if (run !== latest.current) return true;
       chosenMeter.set(got.meter);
       // The account has another language saved (chosen on another device). The answer above also set it here.
-      if (got.user.lang && got.user.lang !== lang()) return location.reload();
+      if (got.user.lang && got.user.lang !== lang()) { location.reload(); return true; }
       const show = () => { setData(got); setLimit(null); setSignedOut(false); setDeleted(false); setError(null); };
       const from = where();
       if (from === "app") { if (typeof meter === "string") await change(show, "meter"); else show(); }
       else await change(show, !got.account ? "step" : from === "gate" || document.querySelector(".arrived") ? "open" : "start");
+      return true;
     } catch (e) {
       if (run !== latest.current) return;
       const out = e.status === 401, from = where();
@@ -57,6 +60,7 @@ export default function Page() {
   }, []);
 
   useEffect(() => {
+    setInvited(invitation.get());
     // A notification opens the meter it's about.
     load(new URLSearchParams(location.search).get("meter") || undefined);
     if (location.search) history.replaceState(null, "", location.pathname + location.hash);
@@ -74,7 +78,7 @@ export default function Page() {
     return () => window.removeEventListener("popstate", show);
   }, [load]);
   // A page inside Settings is a step in the browser's history, so Back closes it. Tabs aren't.
-  const openPage = (p) => { setPage(p); history.pushState({ inside: true }, "", `#settings/${p}`); window.scrollTo(0, 0); };
+  const openPage = (p) => { setTab("settings"); setPage(p); history.pushState({ inside: true }, "", `#settings/${p}`); window.scrollTo(0, 0); };
   const closePage = () => { if (history.state?.inside) history.back(); else go("settings"); };
   // The bug report form is a step too, so Back closes it instead of leaving the app.
   const openReport = () => { setReporting(true); history.pushState({ report: true }, ""); window.scrollTo(0, 0); };
@@ -104,26 +108,33 @@ export default function Page() {
     await dropSubscription();
     await change(() => { setDeleted(false); leave(); }, "close");
   };
-  const deleteAccount = async () => {
-    try { await api("DELETE", "account"); } catch (e) { if (e.status === 401) { await change(leave, "step"); return; } throw e; }
+  const deleteAccount = async (shared) => {
+    try { await api("DELETE", "account", { shared }); } catch (e) { if (e.status === 401) { await change(leave, "step"); return; } throw e; }
     await forgetDevice();
     await change(() => { setDeleted(true); leave(); }, "step");
   };
 
-  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : !data.account || adding ? "electricity-number" : tab === "settings" && page ? `settings-${page}` : tab;
+  const answered = () => { invitation.set(null); setInvited(null); };
+  // Joined: that apartment is shown.
+  const joined = async (id) => { if (!(await load(id))) throw new Error(t("VoltWise can't be reached right now. Try again in a minute.")); await change(() => { answered(); setAdding(false); go("now"); }, "open"); };
+  const openInvitation = (code) => { invitation.set(code); setInvited(code); window.scrollTo(0, 0); };
+
+  const screen = limit && !data ? `limit-${limit}` : signedOut ? "sign-in" : deleting ? "delete-account" : reporting ? "feedback" : !data ? null : invited ? "join" : !data.account || adding ? "electricity-number" : tab === "settings" && page ? `settings-${page}` : tab;
   useEffect(() => { if (screen) trackScreen(screen); }, [screen]);
 
   if (limit && !data) return <Limit kind={limit} busy={loading} onRetry={load} />;
-  if (signedOut) return <SignIn onDone={load} deleted={deleted} />;
+  if (signedOut) return <SignIn onDone={load} deleted={deleted} invited={Boolean(invited)} />;
   const report = data?.feedback ? openReport : null; // null until GitHub is set up
   const askDelete = data?.user && !data.user.owner ? () => { setDeleting(true); window.scrollTo(0, 0); } : null;
-  if (deleting) return <DeleteAccount user={data?.user} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
+  if (deleting) return <DeleteAccount user={data?.user} data={data} onDelete={deleteAccount} onCancel={() => setDeleting(false)} />;
   if (reporting) return <Feedback onClose={closeReport} />;
+  if (data && invited) return <Join code={invited} email={data.user.email} onJoined={joined} onClose={answered} />;
   if (data && (!data.account || adding)) {
-    return <MeterForm another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
-      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} />;
+    return <MeterForm code={adding === "code"} another={Boolean(data.account)} onDone={async (id) => { await load(id); await change(() => { setAdding(false); go("now"); }, "open"); }}
+      onCancel={data.account ? () => setAdding(false) : null} onSignOut={data.account ? null : signOut} onDelete={data.account ? null : askDelete} onReport={report} onInvitation={data.maxPeople ? openInvitation : null} />;
   }
 
+  const people = <SharedLine meter={data && currentMeter(data)} onOpen={() => openPage("apartment")} />;
   return (
     <>
       <main className="app">
@@ -132,9 +143,9 @@ export default function Page() {
         {d && !(tab === "settings" && (!page || page === "account")) && <MeterPicker data={data} loading={loading} onPick={load} />}
         {d && tab === "now" && !postpaid && <Now key={data.meter} d={d} data={data} theme={theme} refresh={refresh} />}
         {d && tab === "now" && postpaid && <PostpaidNow data={data} tz={d.tz} theme={theme} refresh={refresh} />}
-        {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} />}
-        {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} />}
-        {d && tab === "settings" && <Settings key={data.meter} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onAddMeter={() => { setAdding(true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
+        {d && tab === "history" && !postpaid && <History key={data.meter} d={d} months={perMonth} theme={theme} people={people} />}
+        {d && tab === "history" && postpaid && <PostpaidHistory data={data} tz={d.tz} theme={theme} people={people} />}
+        {d && tab === "settings" && <Settings key={data.meter} page={page} onOpen={openPage} onBack={closePage} d={d} data={data} push={push} theme={theme} onChanged={load} onLeft={async () => { go("now"); await load(); }} onAddMeter={(how) => { setAdding(how || true); window.scrollTo(0, 0); }} onSignOut={signOut} onDelete={askDelete} onReport={report} />}
       </main>
       <nav className="nav"><div className="nav-in">
         <NavBtn id="now" tab={tab} setTab={go} label={t("Now")} icon={<Bolt />} />

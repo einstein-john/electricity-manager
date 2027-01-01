@@ -39,5 +39,7 @@ export const isDailyLimit = (e) => /exceeded D1's .*daily row (read|write) limit
 // sent apart, for the dashboard to translate.
 export const fail = (status, key, vars) => json({ error: key.replace(/\{(\w+)\}/g, (_, k) => vars[k]), key, vars }, status);
 export const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+// A short name someone typed ("Mum's flat", or their own). Null when left empty.
+export const cleanName = (s) => [...String(s ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim()].slice(0, 30).join("").trim() || null;
 export const lowerEmail = (e) => String(e ?? "").trim().toLowerCase();
 export const validEmail = (e) => e.length <= 254 && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(e);

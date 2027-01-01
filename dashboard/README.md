@@ -2,7 +2,7 @@
 
 Next.js dashboard for the electricity Worker, built from the VoltWise designs in UX Pilot:
 **Now** (balance, how long it lasts, yesterday, last 7 days), **History** (daily average, a bar per
-day for the week or month, and the money details behind a tap) and **Settings** (notifications, reports and the account, with the owner's guest list).
+day for the week or month, and the money details behind a tap) and **Settings** (notifications, reports, sharing an apartment and the account, with the owner's guest list).
 
 It never contacts Kıb-Tek itself. The browser talks to this app's `/api/*` routes, and those call the
 Worker's `/app/*` API with the service token, which stays on the server. Answers are private to the
@@ -13,6 +13,10 @@ signed-in person and are never cached.
 People enter their email and get a link and a 6-digit code (see the main README). The link opens
 `/signin`, which waits for a tap so that mail scanners opening links can't use it up. The session
 is a random token in an HttpOnly cookie and lasts 90 days.
+
+An invitation to an apartment opens `/join#CODE`. The code is kept in that browser until it's answered,
+so it's still there after signing in through the emailed link. Someone who signs in elsewhere, such as
+the app on their Home Screen, types the code instead.
 
 ## Hosting
 

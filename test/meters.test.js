@@ -16,10 +16,11 @@ run("one person follows several meters, each with its own amounts, name and warn
   const c = (await add(w, s, "00999999")).meter;
   const d = await data(w, s);
   assert.deepEqual([d.meter, d.account], [a, "00777777"]); // the first one, unless asked otherwise
+  const alone = { manager: true, shared: false, people: [] };
   assert.deepEqual(d.meters, [
-    { id: a, account: "00777777", type: "prepaid", name: null, amount: 500, low: false },
-    { id: b, account: "00888888", type: "prepaid", name: "Mum's flat", amount: 90, low: true },
-    { id: c, account: "00999999", type: "postpaid", name: null, amount: 50, low: false },
+    { id: a, account: "00777777", type: "prepaid", name: null, amount: 500, low: false, ...alone },
+    { id: b, account: "00888888", type: "prepaid", name: "Mum's flat", amount: 90, low: true, ...alone },
+    { id: c, account: "00999999", type: "postpaid", name: null, amount: 50, low: false, ...alone },
   ]);
   assert.deepEqual((({ meter, account, latest }) => [meter, account, latest.balance])(await data(w, s, b)), [b, "00888888", 90]);
   assert.equal((await data(w, s, c)).due, 50);

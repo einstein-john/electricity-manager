@@ -71,6 +71,14 @@ export const TR = {
   "Electricity bill": "Elektrik faturası",
   "Electricity bill: {amount} to pay": "Elektrik faturası: ödenecek tutar {amount}",
 
+  // Shared apartments (apartment.js)
+  "{person} joined {name}": "{name}: {person} katıldı",
+  "They can now see its history and get its alerts. To see who's there, open VoltWise, then Settings, then Apartment.": "Artık geçmişi görebilir ve uyarıları alır. Kimlerin olduğunu görmek için VoltWise'ı açıp Ayarlar'da Daire'ye dokunun.",
+  "You now manage {name}": "{name}: yeni yönetici sizsiniz",
+  "You can remove people and change the warning level. Open VoltWise, then Settings, then Apartment.": "Kişileri çıkarabilir ve uyarı sınırını değiştirebilirsiniz. VoltWise'ı açıp Ayarlar'da Daire'ye dokunun.",
+  "You're no longer in {name}": "{name}: artık bu dairede değilsiniz",
+  "You won't see its history or get its alerts any more.": "Geçmişini artık göremezsiniz ve uyarılarını almazsınız.",
+
   // First messages on a new channel (push.js, telegram.js)
   "Notifications are on": "Bildirimler açık",
   "VoltWise will tell you here when something needs your attention.": "İlgilenmeniz gereken bir şey olduğunda VoltWise size buradan haber verir.",
