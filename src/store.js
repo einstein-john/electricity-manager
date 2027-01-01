@@ -71,7 +71,11 @@ export const usersById = async (db, ids) => {
 
 // What someone in an apartment was last sent. Only these fields change; the rest stays.
 export const personWrite = (db, meterId, userId, status) => db.prepare("UPDATE meter_people SET status = json_patch(status, ?) WHERE meter_id = ? AND user_id = ?").bind(JSON.stringify(status), meterId, userId);
-export const savePerson = (...args) => personWrite(...args).run();
+// What someone was sent, kept where their current role says: a manager's is in the meter's own status.
+export const saveSent = (db, meterId, userId, what) => db.batch([
+  db.prepare("UPDATE meters SET status = json_patch(status, ?) WHERE id = ? AND user_id = ?").bind(JSON.stringify(what), meterId, userId),
+  db.prepare("UPDATE meter_people SET status = json_patch(status, ?1) WHERE meter_id = ?2 AND user_id = ?3 AND user_id <> (SELECT user_id FROM meters WHERE id = ?2)").bind(JSON.stringify(what), meterId, userId),
+]);
 // A message for one person, sent by sendWaiting (meter.js). With a meter, only while they're in it.
 export const queue = (db, userId, meterId, message, now) => db.prepare(
   `INSERT INTO outbox (id, user_id, meter_id, message, next_at, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
@@ -93,6 +97,10 @@ export const sentWaiting = (db, id) => db.prepare("DELETE FROM outbox WHERE id =
 
 // `along`: statements that have to happen together with it, or not at all.
 export const saveStatus = (db, meterId, status, along = []) => db.batch([...along, db.prepare("UPDATE meters SET status = ? WHERE id = ?").bind(JSON.stringify(status), meterId)]);
+// Whether someone still sees a meter: it's theirs, or they're in its apartment.
+export const stillFollows = async (db, meterId, userId) => Boolean(await db.prepare(
+  "SELECT 1 FROM meters WHERE id = ?1 AND active = 1 AND (user_id = ?2 OR EXISTS (SELECT 1 FROM meter_people WHERE meter_id = ?1 AND user_id = ?2))",
+).bind(meterId, userId).first());
 // Whether it's still followed, and managed by the same person.
 export const stillManages = async (db, meterId, userId) => Boolean(await db.prepare("SELECT 1 FROM meters WHERE id = ? AND user_id = ? AND active = 1").bind(meterId, userId).first());
 export const scheduleNext = (db, meterId, at) => db.prepare("UPDATE meters SET next_read_at = ? WHERE id = ?").bind(at, meterId).run();
@@ -153,8 +161,13 @@ export async function addMeter(db, userId, account, reading, now, type = "prepai
          name = COALESCE(excluded.name, name), added_at = excluded.added_at
        RETURNING id`,
     ).bind(crypto.randomUUID(), userId, account, type, nextHour(now), JSON.stringify(status), name, now, MAX_METERS),
-    // If they switched between prepaid and postpaid, the people they share it with come along.
-    ...["meter_people", "meter_invites"].map((table) => db.prepare(
+    // If they switched between prepaid and postpaid, the people they share it with come along, and so
+    // does what waits to be sent to them.
+    db.prepare(
+      `UPDATE outbox SET message = json_replace(message, '$.push.meter', (SELECT id FROM meters WHERE user_id = ?1 AND account = ?2 AND type = ?3))
+       WHERE meter_id IN (SELECT id FROM meters WHERE user_id = ?1 AND account = ?2 AND type <> ?3)`,
+    ).bind(userId, account, type),
+    ...["meter_people", "meter_invites", "outbox"].map((table) => db.prepare(
       `UPDATE OR REPLACE ${table} SET meter_id = (SELECT id FROM meters WHERE user_id = ?1 AND account = ?2 AND type = ?3)
        WHERE meter_id IN (SELECT id FROM meters WHERE user_id = ?1 AND account = ?2 AND type <> ?3)`,
     ).bind(userId, account, type)),

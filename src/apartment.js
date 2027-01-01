@@ -39,7 +39,7 @@ function takeOut(db, meterId, userId, now) {
 }
 
 // Undoes everything in its batch unless `sql` holds: a name can't be null, so the insert then fails.
-const must = (db, sql, ...values) => db.prepare(`INSERT INTO meter_people (meter_id, user_id, name, joined_at) SELECT '', '', NULL, 0 WHERE NOT ${sql}`).bind(...values);
+const must = (db, sql, ...values) => db.prepare(`INSERT INTO meter_people (meter_id, user_id, name, joined_at) SELECT '', '', NULL, 0 WHERE NOT (${sql})`).bind(...values);
 const undone = (e) => /NOT NULL constraint failed: meter_people\.name/.test(e?.message);
 
 // The statements that make someone in the apartment its manager. Everything is undone if they've left. They may still have a paused row of
@@ -102,7 +102,7 @@ async function leaving(db, user, choices, now) {
   for (const m of meters) {
     const all = people.get(m.id) || [], others = all.filter((p) => p.user_id !== user.id);
     if (m.user_id === user.id) {
-      if (!others.length) work.push(must(db, "EXISTS (SELECT 1 FROM meter_people WHERE meter_id = ? HAVING COUNT(*) < 2)", m.id));
+      if (!others.length) work.push(must(db, "(SELECT COUNT(*) FROM meter_people WHERE meter_id = ?) < 2", m.id));
       if (!others.length || choices?.[m.id] === "end") { work.push(...stopSharing(db, m, all, now)); continue; }
       const to = others.find((p) => p.user_id === choices?.[m.id]) || others[0];
       work.push(...handOver(db, m.id, to.user_id), tellManager(db, m, to, now));

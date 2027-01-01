@@ -375,6 +375,47 @@ run("a message someone leaves behind isn't sent, even if a run has just picked i
   assert.deepEqual(sent, ["ayse@example.com"]);
 });
 
+run("a manager nobody joined can delete their account, and so can one whose people all left", async (w) => {
+  const h = await home(w, "can");
+  await w.call("DELETE", "/app/meter", { session: h.can, body: { meter: h.meter } });
+  const e = await w.signIn("eve@example.com"), other = (await add(w, e, NUMBER)).meter;
+  await invite(w, e, other);
+  for (const session of [h.ayse, e]) assert.equal((await w.call("DELETE", "/app/account", { session })).status, 200);
+  for (const table of ["meters", "readings", "meter_people", "meter_invites", "outbox"]) assert.equal(await count(w, table), 0, table);
+  assert.equal(await count(w, "users", "email <> 'can@example.com' AND is_owner = 0"), 0);
+});
+
+run("someone removed while their report is being read doesn't get it", async (w) => {
+  const h = await home(w, "can");
+  const can = (await data(w, h.ayse)).meters[0].people[1].id;
+  w.net.onKib = async () => { w.net.onKib = null; await w.call("DELETE", "/app/people", { session: h.ayse, body: { meter: h.meter, person: can } }); };
+  const r = await w.call("POST", "/app/report", { session: h.can, body: { meter: h.meter } });
+  assert.deepEqual([r.status, r.balance], [404, undefined]);
+  assert.equal(w.net.emails.length, 0);
+});
+
+run("waiting messages follow a change of type and of manager", async (w) => {
+  const h = await home(w, "can", "deniz");
+  const [, can, deniz] = (await data(w, h.ayse)).meters[0].people.map((p) => p.id);
+  const wait1 = (id, meter) => w.db.prepare("INSERT INTO outbox (id, user_id, meter_id, message, next_at, expires_at) VALUES (?1, ?1, ?2, ?3, 0, ?4)")
+    .bind(id, meter, JSON.stringify({ alert: true, mark: "lastAlertAt", subject: "Hi", text: "Hi", push: { title: "Hi", body: "Hi", meter } }), Date.now() + 3600e3).run();
+  await wait1(can, h.meter); await wait1(deniz, h.meter);
+  w.net.bills[NUMBER] = { amount: "0" }; delete w.net.balances[NUMBER];
+  const meter = (await add(w, h.ayse, NUMBER, { type: "postpaid" })).meter;
+  assert.notEqual(meter, h.meter);
+  const { results } = await w.db.prepare("SELECT meter_id, message ->> '$.push.meter' AS opens FROM outbox").all();
+  assert.deepEqual(results.map((r) => [r.meter_id, r.opens]), [[meter, meter], [meter, meter]]);
+  await w.call("DELETE", "/app/meter", { session: h.deniz, body: { meter } });
+  assert.equal(await count(w, "outbox"), 1);
+  // Can manages it by the time the message goes out: Settings still shows that it was sent.
+  await w.call("PUT", "/app/manager", { session: h.ayse, body: { meter, person: can } });
+  await tick(w, Date.now() + 1000, 1);
+  await wait(async () => (await data(w, h.can)).status.lastAlertAt);
+  const s = (await data(w, h.can)).status;
+  assert.ok(s.lastAlertAt && s.lastSent);
+  assert.ok(!(await data(w, h.ayse)).status.lastSent);
+});
+
 run("after a handover each keeps their own wait between reports, and a cleared name doesn't stop inviting", async (w) => {
   const h = await home(w, "can");
   const report = (session) => w.call("POST", "/app/report", { session, body: { meter: h.meter } });

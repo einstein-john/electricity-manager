@@ -67,7 +67,8 @@ export async function app(request, env, path) {
     const me = { email: user.email, owner: Boolean(user.is_owner), inviteOnly: !isOpen(env), lang: user.lang };
     return json({ user: me, feedback: feedbackReady(env), pushKey: (await vapid(env.DB)).publicKey, telegram: describe(env, user, bot), channels: { telegram: to.telegram, email: to.email.length > 0 }, ...(await meterData(env, user, meters, meter ?? meters[0])) });
   }
-  if (!meter) return id ? json({ error: "You don't follow this meter any more. Reload the page." }, 404) : json({ error: "Add your electricity number first" }, 409);
+  const gone = () => json({ error: "You don't follow this meter any more. Reload the page." }, 404);
+  if (!meter) return id ? gone() : json({ error: "Add your electricity number first" }, 409);
   if (["POST /invites", "DELETE /invites", "DELETE /people", "PUT /manager"].includes(route)) return id ? apartment(route, env.DB, user, meter, body) : json({ error: "Which meter?" }, 400);
   if (["PATCH /meter", "PUT /limit"].includes(route) && !meter.manager) return onlyManager();
   if (route === "PATCH /meter") {
@@ -89,6 +90,7 @@ export async function app(request, env, path) {
     if (wait) return fail(429, "A report was sent recently. Try again in {n} min.", { n: Math.ceil(wait / 60) });
     try {
       const out = await sendReport(env, user, meter);
+      if (!out) return gone();
       return json({ balance: out.reading.balance, due: out.reading.due, sent: out.sent, errors: out.errors.length ? ["The report couldn't be sent. Try again later."] : [] });
     } catch (e) {
       if (isDailyLimit(e)) throw e;

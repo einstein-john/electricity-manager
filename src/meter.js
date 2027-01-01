@@ -7,7 +7,7 @@ import { sendPush } from "./push.js";
 import { botFor } from "./telegram.js";
 import { parse } from "./util.js";
 import { analysePostpaid, BILL_DAYS, buildPostpaidReport, CUTOFF_TL, postpaidAlerts } from "./postpaid.js";
-import { addReading, claimDue, claimWaiting, countMeters, getChanges, getPostpaid, getReadings, nextHour, peopleOf, personWrite, queue, savePerson, saveStatus, scheduleNext, sentWaiting, stillManages, stillWaiting, usersById } from "./store.js";
+import { addReading, claimDue, claimWaiting, countMeters, getChanges, getPostpaid, getReadings, nextHour, peopleOf, personWrite, queue, saveSent, saveStatus, scheduleNext, sentWaiting, stillFollows, stillManages, stillWaiting, usersById } from "./store.js";
 
 // Cloudflare's free plan allows 50 outside requests per run. A meter needs 2, up to 6 with
 // retries, plus one message (two for the owner) and up to 5 devices to notify (MAX_DEVICES), so
@@ -52,7 +52,7 @@ async function sendWaiting(env, now, limit) {
     await sentWaiting(env.DB, id);
     if (m.pushOnly || m.notice) return;
     const at = new Date(now).toISOString();
-    await savePerson(env.DB, meter_id, user_id, { lastSent: { at, channels: sent, low: m.low, manual: false }, ...(m.mark ? { [m.mark]: at } : {}) });
+    await saveSent(env.DB, meter_id, user_id, { lastSent: { at, channels: sent, low: m.low, manual: false }, ...(m.mark ? { [m.mark]: at } : {}) });
   }));
   for (const r of done) if (r.status === "rejected") console.error(r.reason?.message || r.reason);
   return waiting.length;
@@ -233,15 +233,16 @@ async function report(env, user, meter, reading, now, { usual, warn = null } = {
 }
 
 // "Send a report now" in the app: reads the meter now and sends it to whoever asked, without adding to
-// the history.
+// the history. Null if they stopped following it while Kıb-Tek was answering.
 export async function sendReport(env, user, meter, now = Date.now()) {
   const reading = await fetchAccount(meter.account, { type: meter.type });
+  if (!(await stillFollows(env.DB, meter.id, user.id))) return null;
   const r = await report(env, user, meter, reading, now);
   const { sent, errors } = await notify(env, user, await named(env, user, meter, r), { fallback: true });
   if (sent.length) {
     const at = new Date(now).toISOString();
     const what = { lastSent: { at, channels: sent, low: r.low, manual: true }, ...(r.low && meter.type !== "postpaid" ? { lastLowAlertAt: at } : {}) };
-    await (meter.manager ? saveStatus(env.DB, meter.id, { ...meter.status, ...what }) : savePerson(env.DB, meter.id, user.id, what));
+    await saveSent(env.DB, meter.id, user.id, what);
   }
   return { reading, sent, errors };
 }
